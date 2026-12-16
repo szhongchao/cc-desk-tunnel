@@ -15,6 +15,7 @@ import ContextMeter from './ContextMeter.tsx';
 import { dollars } from './UsagePanel.tsx';
 import { IconButton } from './ui.tsx';
 import { modelDetail, modelName } from './modelNames.ts';
+import { hourResetSuffix } from './CustomQuotaReset.ts'; // [custom] 5 小时额度后显示重置时间
 
 const effortName = (t: T, effort: Effort) => t(`session:effort.${effort}`);
 export default function ComposerControls({
@@ -145,7 +146,13 @@ export default function ComposerControls({
           ].join('\n')}
           onClick={openAccount}
         >
-          {quota.map((figure) => `${figure.label} ${figure.used}%`).join(' · ')}
+          {/* [custom] 5 小时额度后显示重置时间（CustomQuotaReset.ts） */}
+          {quota
+            .map(
+              (figure) =>
+                `${figure.label} ${figure.used}%${hourResetSuffix(figure, t('account:quota.short.hour'))}`,
+            )
+            .join(' · ')}
         </button>
       )}
       {!barShowsContext && <ContextMeter metrics={metrics} />}
