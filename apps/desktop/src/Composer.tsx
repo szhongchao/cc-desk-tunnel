@@ -106,6 +106,7 @@ export default function Composer({
   configure,
   stop,
   syncInstructions,
+  tools,
   here,
   runningBg,
   onOpenBg,
@@ -164,6 +165,8 @@ export default function Composer({
   stop: () => void;
   // Opens the sync of the project's instructions and skills with the service, where it can be done.
   syncInstructions?: () => void;
+  // [custom] Extra buttons before the stop and send buttons (delayed send).
+  tools?: ReactNode;
 }) {
   const t = useT();
   const input = useRef<MessageInputHandle>(null);
@@ -563,6 +566,7 @@ export default function Composer({
               canRefreshModels={canRefreshModels}
             />
           )}
+          {tools /* [custom] */}
           {session.activeRun &&
             session.activeRun.waiting !== 'background' &&
             session.activeRun.surface !== 'terminal' && (

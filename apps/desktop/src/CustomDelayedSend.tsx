@@ -1,0 +1,516 @@
+// [custom] Delayed send: the draft of a session is kept and sent by itself a chosen number of minutes before the
+// prompt cache of the session's last turn lapses, so that the message still reads the cache. Until 2 minutes before
+// the cache lapses it is tried again whenever the session cannot take it yet (a run going on, a terminal busy, the
+// connection down); after that it is not sent at all, and goes back into the message box with a notice. As a scheduled
+// task's run, a send the service refuses is not tried again: it goes back at once, with the error in the notice.
+//
+// When the cache is written again (a later request of the session, during a turn or after it), the time to send moves
+// on with it: exactly, from the events of the session being read; for another session, whose events this window does
+// not follow, from the moment a turn of it ended (a chat run gone, a terminal back at rest) plus how long the cache
+// lasted. It only ever moves later. Besides each new event, the cache of the session being read is worked out again
+// once a minute.
+//
+// A message may instead go at a set time: a minute after the five-hour quota is reset, or a chosen number of minutes
+// from now. That time does not move; the session not taking it then, it is tried again for 10 minutes, as a scheduled
+// task's run is, and then goes back into the message box.
+//
+// The window keeps the messages (localStorage), so they go on after a reload; they are sent only while this window
+// is open and connected.
+import { useEffect, useRef, useState } from 'react';
+import { Clock } from 'lucide-react';
+import type { AccountQuota, Session, SessionEvent } from '@cc-desk-tunnel/protocol';
+import { localeOf, useT } from './i18n.ts';
+import type { T } from './i18n.ts';
+import { IconButton, Menu, Modal } from './ui.tsx';
+import type { MenuPosition } from './ui.tsx';
+
+const MINUTE = 60_000;
+// Not sent once it is this close to the cache lapsing.
+const GIVE_UP_BEFORE = 2 * MINUTE;
+// The fewest minutes before the cache lapses one may pick: it is not sent at all closer than `GIVE_UP_BEFORE`.
+const LEAST_BEFORE = 3;
+// The minutes the menu offers as they are; Shift asks for others.
+const USUAL_BEFORE = 10;
+const USUAL_AFTER = 50;
+const TICK_MS = 5_000;
+// Besides each new event of the session, its cache is worked out again this often.
+const RECOUNT_MS = MINUTE;
+const STORE_KEY = 'ccdt.custom.delayedSends';
+// A message set for a time is tried this long after it, as a scheduled task's run is.
+const AT_GRACE = 10 * MINUTE;
+// How many minutes from now one may be set for.
+const MOST_MINUTES = 24 * 60;
+
+export type DelayedSend = {
+  sessionId: string;
+  text: string;
+  // Minutes before the cache lapses.
+  before: number;
+  // When the cache lapses, as the session's last turn that wrote one says.
+  expiresAt: number;
+  // How long that cache lasts, in milliseconds: a later turn is taken to write one as long.
+  ttl: number;
+  // Set for a time instead (`at`): a minute after the five-hour quota is reset, or `after` minutes from when it was set.
+  mode?: 'reset' | 'after';
+  at?: number;
+  after?: number;
+};
+// What the user picks in the menu.
+export type DelayedChoice =
+  | { mode: 'cache'; before: number }
+  | { mode: 'reset'; at: number }
+  | { mode: 'after'; after: number };
+export const sendAt = (item: DelayedSend) =>
+  item.mode ? item.at! : item.expiresAt - item.before * MINUTE;
+export const giveUpAt = (item: DelayedSend) =>
+  item.mode ? item.at! + AT_GRACE : item.expiresAt - GIVE_UP_BEFORE;
+
+// When the prompt cache of the session lapses and how long it lasts, or null; from the events this window already
+// holds, no more is asked of the service. Every model request reads the cache and writes it again, so it lasts from
+// the start of the session's latest request: one goes out as soon as the user's message or a tool result is there, and
+// it is known to have gone once the model answers it. That is during a turn too, not only once it ends. How long it
+// lasts is what the latest turn's figures (`native.metrics`) said. A turn going on is taken to write one as long; when
+// no figures of a finished turn are among the events held (a long turn going on fills the page the window was given),
+// an hour, as Claude Code writes on a subscription.
+const DEFAULT_TTL = 60 * MINUTE;
+const REQUESTS = new Set<SessionEvent['payload']['type']>(['message.user', 'tool.result']);
+const ANSWERS = new Set<SessionEvent['payload']['type']>([
+  'text.delta',
+  'thinking.delta',
+  'tool.requested',
+  'tool.input',
+  'native.metrics',
+]);
+export function cacheExpiry(events: SessionEvent[]): { at: number; ttl: number } | null {
+  let ttl = 0;
+  let ended = 0;
+  for (let index = events.length - 1; index >= 0 && !ttl; index--) {
+    const { payload, createdAt } = events[index];
+    if (payload.type === 'native.metrics' && payload.cacheTtl) {
+      ttl = (payload.cacheTtl === '1h' ? 60 : 5) * MINUTE;
+      ended = Date.parse(createdAt);
+    }
+  }
+  let answered = false;
+  for (let index = events.length - 1; index >= 0; index--) {
+    const { type } = events[index].payload;
+    if (ANSWERS.has(type)) answered = true;
+    else if (answered && REQUESTS.has(type)) {
+      const lasts = ttl || DEFAULT_TTL;
+      return { at: Date.parse(events[index].createdAt) + lasts, ttl: lasts };
+    }
+  }
+  // The request is not among the events held: the turn's end is as near as they tell.
+  return ttl ? { at: ended + ttl, ttl } : null;
+}
+
+// Counts up once a minute: what is worked out from it is worked out again then, events or not.
+export function useMinute() {
+  const [minute, setMinute] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setMinute((count) => count + 1), RECOUNT_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return minute;
+}
+
+// When the five-hour quota is reset, as the account's quota last said; null when it says nothing.
+export function hourResetAt(quota: AccountQuota | null | undefined) {
+  const at = quota?.rateLimits?.windows.find((window) => window.name === 'five_hour')?.resetsAt;
+  const time = at ? Date.parse(at) : NaN;
+  return Number.isNaN(time) ? null : time;
+}
+
+// What the notice says of a message that was not sent.
+export function gaveUpNotice(t: T, item: DelayedSend, title: string, error?: string) {
+  if (error) return t('custom:delayed.notSentError', { title, error });
+  if (item.mode)
+    return t('custom:delayed.notSentLate', { title, giveUp: clock(t, giveUpAt(item)) });
+  return t('custom:delayed.notSentBody', { title });
+}
+
+// A session works on a turn while a chat run holds it or its terminal works or waits.
+const working = (session: Session) =>
+  !!session.activeRun &&
+  (session.activeRun.surface !== 'terminal' ||
+    session.activeRun.activity === 'working' ||
+    session.activeRun.activity === 'waiting');
+
+const clock = (t: T, at: number) =>
+  new Date(at).toLocaleTimeString(localeOf(t), { hour: '2-digit', minute: '2-digit' });
+
+function load(): Record<string, DelayedSend> {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') as Record<
+      string,
+      DelayedSend
+    >;
+    return saved && typeof saved === 'object' ? saved : {};
+  } catch {
+    return {};
+  }
+}
+
+export function useDelayedSends({
+  attempt,
+  gaveUp,
+  expiry,
+  sessions,
+}: {
+  // Sends the message; false when the session cannot take it yet. A thrown error ends it, as `gaveUp` with the error.
+  attempt: (item: DelayedSend) => Promise<boolean>;
+  gaveUp: (item: DelayedSend, error?: string) => void;
+  // The cache of the session being read, as its events now say: a later turn moves its message on with it.
+  expiry: { sessionId: string; at: number } | null;
+  // Every session as the window knows it: a turn of one ending moves its message on.
+  sessions: readonly Session[];
+}) {
+  const [items, setItems] = useState<Record<string, DelayedSend>>(load);
+  const latest = useRef(items);
+  const handlers = useRef({ attempt, gaveUp });
+  handlers.current = { attempt, gaveUp };
+  const trying = useRef(new Set<string>());
+  const change = (update: (items: Record<string, DelayedSend>) => Record<string, DelayedSend>) => {
+    const next = update(latest.current);
+    latest.current = next;
+    localStorage.setItem(STORE_KEY, JSON.stringify(next));
+    setItems(next);
+  };
+  const remove = (sessionId: string) => {
+    const item = latest.current[sessionId];
+    if (item) change(({ [sessionId]: _gone, ...rest }) => rest);
+    return item;
+  };
+  // The cache lapses later than the message was set for: it goes later too.
+  const extend = (sessionId: string, at: number) => {
+    const item = latest.current[sessionId];
+    if (item && !item.mode && at > item.expiresAt)
+      change((all) => ({ ...all, [sessionId]: { ...item, expiresAt: at } }));
+  };
+  const minute = useMinute();
+  useEffect(() => {
+    if (expiry) extend(expiry.sessionId, expiry.at);
+  }, [expiry?.sessionId, expiry?.at, minute]);
+  const busy = useRef(new Map<string, boolean>());
+  useEffect(() => {
+    for (const session of sessions) {
+      const now = working(session);
+      const before = busy.current.get(session.id);
+      busy.current.set(session.id, now);
+      const item = latest.current[session.id];
+      // A turn that went to the session's own delayed message ends with it gone, so this is another turn.
+      if (before && !now && item) extend(session.id, Date.now() + item.ttl);
+    }
+  }, [sessions]);
+  useEffect(() => {
+    const tick = async () => {
+      const now = Date.now();
+      for (const item of Object.values(latest.current)) {
+        if (now < sendAt(item) || trying.current.has(item.sessionId)) continue;
+        if (now >= giveUpAt(item)) {
+          remove(item.sessionId);
+          handlers.current.gaveUp(item);
+          continue;
+        }
+        trying.current.add(item.sessionId);
+        try {
+          if (await handlers.current.attempt(item)) remove(item.sessionId);
+        } catch (error) {
+          remove(item.sessionId);
+          handlers.current.gaveUp(item, error instanceof Error ? error.message : String(error));
+        } finally {
+          trying.current.delete(item.sessionId);
+        }
+      }
+    };
+    void tick();
+    const timer = setInterval(() => void tick(), TICK_MS);
+    return () => clearInterval(timer);
+  }, [items]);
+  return {
+    items,
+    schedule: (item: DelayedSend) => change((all) => ({ ...all, [item.sessionId]: item })),
+    // Takes the message back, to be put into the message box or sent at once.
+    cancel: remove,
+  };
+}
+
+// The button beside the send button: picks when the draft is sent, before the cache lapses or at a set time. The
+// first two go with their usual number of minutes; held Shift, they ask for one.
+export function DelayedSendButton({
+  draft,
+  expiresAt,
+  resetAt,
+  pending,
+  disabled,
+  choose,
+}: {
+  draft: string;
+  expiresAt: number | null;
+  // When the five-hour quota is reset, as the account's quota last said; null when it says nothing.
+  resetAt: number | null;
+  pending: boolean;
+  disabled: boolean;
+  choose: (choice: DelayedChoice) => void;
+}) {
+  const t = useT();
+  const [menu, setMenu] = useState<MenuPosition | null>(null);
+  const [asking, setAsking] = useState<'cache' | 'after' | null>(null);
+  // Whether Shift was held as an item was picked: the menu does not hand its items the event.
+  const shift = useRef(false);
+  useEffect(() => {
+    if (!menu) return;
+    const note = (event: PointerEvent | KeyboardEvent) => {
+      shift.current = event.shiftKey;
+    };
+    document.addEventListener('pointerdown', note, true);
+    document.addEventListener('keydown', note, true);
+    return () => {
+      document.removeEventListener('pointerdown', note, true);
+      document.removeEventListener('keydown', note, true);
+    };
+  }, [menu]);
+  const now = Date.now();
+  // The most minutes before the cache lapses one may pick: the time to send is still to come.
+  const most = expiresAt ? Math.ceil((expiresAt - now) / MINUTE) - 1 : 0;
+  const noCache = !expiresAt
+    ? t('custom:delayed.noCache')
+    : expiresAt <= now
+      ? t('custom:delayed.expired')
+      : most < LEAST_BEFORE
+        ? t('custom:delayed.tooLate')
+        : null;
+  const reason = pending
+    ? t('custom:delayed.pending')
+    : !draft.trim()
+      ? t('custom:delayed.noDraft')
+      : null;
+  const reset = resetAt && resetAt > now ? resetAt + MINUTE : null;
+  const before = Math.min(USUAL_BEFORE, most);
+  const pick = (what: 'cache' | 'after') => {
+    setMenu(null);
+    if (shift.current) setAsking(what);
+    else if (what === 'cache') choose({ mode: 'cache', before });
+    else choose({ mode: 'after', after: USUAL_AFTER });
+  };
+  return (
+    <>
+      <IconButton
+        title={reason ?? t('custom:delayed.button')}
+        className="delayed-send-button"
+        disabled={disabled || !!reason}
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          setMenu({ x: box.left, y: box.top - 6, above: true });
+        }}
+      >
+        <Clock />
+      </IconButton>
+      {menu && (
+        <Menu
+          {...menu}
+          label={t('custom:delayed.menuLabel')}
+          items={[
+            {
+              id: 'cache',
+              label: noCache
+                ? t('custom:delayed.cachePlain', { minutes: USUAL_BEFORE })
+                : t('custom:delayed.cacheOption', {
+                    minutes: before,
+                    time: clock(t, expiresAt! - before * MINUTE),
+                  }),
+              detail: noCache ?? t('custom:delayed.heading', { expires: clock(t, expiresAt!) }),
+              hint: noCache ? undefined : t('custom:delayed.shiftHint'),
+              disabled: !!noCache,
+              run: () => pick('cache'),
+            },
+            {
+              id: 'after',
+              label: t('custom:delayed.afterOption', {
+                minutes: USUAL_AFTER,
+                time: clock(t, now + USUAL_AFTER * MINUTE),
+              }),
+              hint: t('custom:delayed.shiftHint'),
+              run: () => pick('after'),
+            },
+            {
+              id: 'reset',
+              label: reset
+                ? t('custom:delayed.resetOption', { time: clock(t, reset) })
+                : t('custom:delayed.resetPlain'),
+              detail: reset ? undefined : t('custom:delayed.resetUnknown'),
+              disabled: !reset,
+              run: () => {
+                setMenu(null);
+                if (reset) choose({ mode: 'reset', at: reset });
+              },
+            },
+          ]}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      {asking === 'cache' && expiresAt && (
+        <MinutesDialog
+          title={t('custom:delayed.cacheTitle')}
+          label={t('custom:delayed.minutesLabel', { least: LEAST_BEFORE, most })}
+          least={LEAST_BEFORE}
+          most={most}
+          start={before}
+          at={(minutes) =>
+            t('custom:delayed.cacheAt', {
+              time: clock(t, expiresAt - minutes * MINUTE),
+              expires: clock(t, expiresAt),
+            })
+          }
+          close={() => setAsking(null)}
+          choose={(before) => {
+            setAsking(null);
+            choose({ mode: 'cache', before });
+          }}
+        />
+      )}
+      {asking === 'after' && (
+        <MinutesDialog
+          title={t('custom:delayed.afterTitle')}
+          label={t('custom:delayed.minutesLabel', { least: 1, most: MOST_MINUTES })}
+          least={1}
+          most={MOST_MINUTES}
+          start={USUAL_AFTER}
+          at={(minutes) =>
+            t('custom:delayed.afterAt', { time: clock(t, Date.now() + minutes * MINUTE) })
+          }
+          close={() => setAsking(null)}
+          choose={(after) => {
+            setAsking(null);
+            choose({ mode: 'after', after });
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// Asks for a whole number of minutes between `least` and `most`, and says when that sends the draft.
+function MinutesDialog({
+  title,
+  label,
+  least,
+  most,
+  start,
+  at,
+  close,
+  choose,
+}: {
+  title: string;
+  label: string;
+  least: number;
+  most: number;
+  start: number;
+  at: (minutes: number) => string;
+  close: () => void;
+  choose: (minutes: number) => void;
+}) {
+  const t = useT();
+  const [value, setValue] = useState(String(start));
+  const minutes = Number(value);
+  const valid = Number.isInteger(minutes) && minutes >= least && minutes <= most;
+  return (
+    <Modal title={title} onClose={close}>
+      {/* Not a form: the dialog is drawn inside the message box's form, which a submit here would reach. */}
+      <div className="dialog-form">
+        <label>
+          {label}
+          <input
+            type="number"
+            min={least}
+            max={most}
+            step={1}
+            value={value}
+            autoFocus
+            onChange={(event) => setValue(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              if (valid) choose(minutes);
+            }}
+          />
+        </label>
+        {valid && <p className="muted">{at(minutes)}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="button secondary" onClick={close}>
+            {t('common:cancel')}
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            disabled={!valid}
+            onClick={() => choose(minutes)}
+          >
+            {t('custom:delayed.afterConfirm')}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+// Above the message box of the session being read while a message of it waits.
+export function DelayedSendBar({
+  item,
+  sendNow,
+  cancel,
+}: {
+  item: DelayedSend;
+  sendNow: () => void;
+  cancel: () => void;
+}) {
+  const t = useT();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+  const due = now >= sendAt(item);
+  return (
+    <div className="elsewhere-bar delayed-send-bar" role="status">
+      <Clock />
+      <p>
+        {due
+          ? t('custom:delayed.waiting', { giveUp: clock(t, giveUpAt(item)) })
+          : item.mode === 'reset'
+            ? t('custom:delayed.scheduledReset', {
+                time: clock(t, sendAt(item)),
+                giveUp: clock(t, giveUpAt(item)),
+              })
+            : item.mode === 'after'
+              ? t('custom:delayed.scheduledAfter', {
+                  time: clock(t, sendAt(item)),
+                  minutes: item.after ?? 0,
+                  giveUp: clock(t, giveUpAt(item)),
+                })
+              : t('custom:delayed.scheduled', {
+                  time: clock(t, sendAt(item)),
+                  expires: clock(t, item.expiresAt),
+                  minutes: item.before,
+                  giveUp: clock(t, giveUpAt(item)),
+                })}
+        {!due && !item.mode && (
+          <>
+            <br />
+            <small>{t('custom:delayed.follows')}</small>
+          </>
+        )}
+        <br />
+        <small title={item.text}>
+          {item.text.length > 120 ? `${item.text.slice(0, 120)}…` : item.text}
+        </small>
+      </p>
+      <button type="button" className="button primary" onClick={sendNow}>
+        {t('custom:delayed.sendNow')}
+      </button>
+      <button type="button" className="button secondary" onClick={cancel}>
+        {t('custom:delayed.cancel')}
+      </button>
+    </div>
+  );
+}
