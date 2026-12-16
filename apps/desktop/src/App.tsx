@@ -138,6 +138,8 @@ import Sidebar from './Sidebar.tsx';
 import TitleBar from './TitleBar.tsx';
 import type { BarMenu } from './TitleBar.tsx';
 import IdleReminder from './IdleReminder.tsx';
+// [custom] 未开 ccdt 终端时发送前确认
+import { useDesktopRunConfirm } from './CustomDesktopRunConfirm.tsx';
 import { CcdtDialog } from './CcdtDialog.tsx';
 import { SetupTokenDialog } from './SetupTokenDialog.tsx';
 import { ForwardRequestDialog } from './ForwardSettings.tsx';
@@ -1660,6 +1662,8 @@ export function App({
       }),
     host.schedules,
   );
+  // [custom] 未开 ccdt 终端时发送前确认（CustomDesktopRunConfirm.tsx）
+  const desktopRunConfirm = useDesktopRunConfirm();
   // Where a session of another computer is to be on this one; null when the user gives none.
   async function placeHere(session: Session) {
     const path = window.desktop
@@ -1700,6 +1704,8 @@ export function App({
     const sessionId = selected.id;
     if (!queued && selected.activeRun && !nativeMode)
       return setError(t('session:queue.noSimulatedNow'));
+    // [custom] 会话没有开着 ccdt 终端时，消息会在桌面客户端里经 SDK 执行：先问一次
+    if (nativeMode && !terminalRun && !(await desktopRunConfirm.confirm())) return;
     setSlashOpen(false);
     await act(async () => {
       await client.request(
@@ -3143,6 +3149,8 @@ export function App({
                 }}
               />
             )}
+            {/* [custom] “将在桌面客户端中执行”对话框 */}
+            {desktopRunConfirm.dialog}
             {selected && away && !remote && queuePanel && (
               <div className="composer-area">{queuePanel}</div>
             )}
