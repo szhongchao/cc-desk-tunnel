@@ -1,0 +1,9 @@
+{
+  "desktopRun": {
+    "title": "This will run in the desktop client",
+    "body": "This session has no ccdt terminal open, so the message will be run by the desktop client through the Agent SDK instead of in a ccdt terminal.",
+    "confirm": "Confirm",
+    "quiet": "Quiet for ten minutes (confirm)",
+    "quietHint": "Confirm this time and do not ask again for ten minutes"
+  }
+}

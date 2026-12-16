@@ -13,6 +13,7 @@ import zhSchedules from './locales/zh-CN/schedules.json' with { type: 'json' };
 import zhService from './locales/zh-CN/service.json' with { type: 'json' };
 import zhSession from './locales/zh-CN/session.json' with { type: 'json' };
 import zhSettings from './locales/zh-CN/settings.json' with { type: 'json' };
+import zhCustom from './locales/zh-CN/custom.json' with { type: 'json' }; // [custom]
 import enCommon from './locales/en/common.json' with { type: 'json' };
 import enAccount from './locales/en/account.json' with { type: 'json' };
 import enBrowser from './locales/en/browser.json' with { type: 'json' };
@@ -26,6 +27,7 @@ import enSchedules from './locales/en/schedules.json' with { type: 'json' };
 import enService from './locales/en/service.json' with { type: 'json' };
 import enSession from './locales/en/session.json' with { type: 'json' };
 import enSettings from './locales/en/settings.json' with { type: 'json' };
+import enCustom from './locales/en/custom.json' with { type: 'json' }; // [custom]
 
 // common: words used all over the window
 // account: the Claude account, its quota and usage, the call log and the run stats
@@ -54,6 +56,7 @@ export const namespaces = [
   'service',
   'session',
   'settings',
+  'custom', // [custom] the text of this copy's own features
 ] as const;
 export const catalogs = {
   'zh-CN': {
@@ -70,6 +73,7 @@ export const catalogs = {
     service: zhService,
     session: zhSession,
     settings: zhSettings,
+    custom: zhCustom, // [custom]
   },
   en: {
     common: enCommon,
@@ -85,5 +89,6 @@ export const catalogs = {
     service: enService,
     session: enSession,
     settings: enSettings,
+    custom: enCustom, // [custom]
   },
 } as const;

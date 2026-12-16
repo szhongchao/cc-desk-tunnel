@@ -1118,6 +1118,15 @@ export type Resources = {
       };
     };
   };
+  custom: {
+    desktopRun: {
+      title: '将在桌面客户端中执行';
+      body: '这个会话没有打开 ccdt 终端，这条消息将由桌面客户端经 Agent SDK 执行，而不是在 ccdt 终端里执行。';
+      confirm: '确认';
+      quiet: '静默十分钟（确认）';
+      quietHint: '确认这一次，接下来十分钟内不再询问';
+    };
+  };
   desktop: {
     dialog: {
       addProject: '添加项目';
@@ -6149,6 +6158,11 @@ export type Messages = {
   'connection:notes.alert.note': Record<string, never>;
   'connection:notes.alert.important': Record<string, never>;
   'connection:notes.alert.warning': Record<string, never>;
+  'custom:desktopRun.title': Record<string, never>;
+  'custom:desktopRun.body': Record<string, never>;
+  'custom:desktopRun.confirm': Record<string, never>;
+  'custom:desktopRun.quiet': Record<string, never>;
+  'custom:desktopRun.quietHint': Record<string, never>;
   'desktop:dialog.addProject': Record<string, never>;
   'desktop:dialog.addFiles': Record<string, never>;
   'desktop:dialog.export': Record<string, never>;
