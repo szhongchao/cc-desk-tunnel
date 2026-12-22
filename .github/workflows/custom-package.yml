@@ -99,6 +99,9 @@ jobs:
         run: |
           version="$(node -p "require('./apps/desktop/package.json').version")"
           tag="custom-$version-$GITHUB_RUN_NUMBER"
+          # 桌面安装包下载后带着 windows/、macos/ 一层目录：都移到同一层。
+          find release -mindepth 2 -type f -exec mv -t release {} +
+          find release -mindepth 1 -type d -empty -delete
           (cd release && sha256sum -- * > ../SHA256SUMS)
           mv SHA256SUMS release/
           {
