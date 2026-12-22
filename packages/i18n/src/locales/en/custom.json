@@ -39,6 +39,12 @@
     "minutesLabel": "Minutes ({{least}}–{{most}})",
     "cachePlain": "{{minutes}} minutes before the cache lapses",
     "shiftHint": "Shift: other minutes",
-    "shiftAfter": "Shift: other time"
+    "shiftAfter": "Shift: other time",
+    "repeatOption": "{{minutes}} minutes before the cache lapses ({{time}}), repeating",
+    "repeatPlain": "{{minutes}} minutes before the cache lapses, repeating",
+    "repeatDetail": "The next round starts 1 minute after each send, until you stop it",
+    "repeatTitle": "Send how many minutes before every lapse of the cache (repeating)",
+    "scheduledRepeat": "Repeating: next at {{time}} ({{minutes}} min before the cache lapses at {{expires}}); stops if still unsent at {{giveUp}}.",
+    "stopRepeat": "Stop repeating and put it back in the box"
   }
 }

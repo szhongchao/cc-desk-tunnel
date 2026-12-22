@@ -14,6 +14,9 @@
 // from now. That time does not move; the session not taking it then, it is tried again for 10 minutes, as a scheduled
 // task's run is, and then goes back into the message box.
 //
+// A message set before the cache lapses may repeat: once sent it stays, set as long before that send's own cache lapses,
+// until the user stops it or a send fails. It rests for a minute after each send, so that it never goes twice at once.
+//
 // The window keeps the messages (localStorage), so they go on after a reload; they are sent only while this window
 // is open and connected.
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -42,6 +45,8 @@ const STORE_KEY = 'ccdt.custom.delayedSends';
 const AT_GRACE = 10 * MINUTE;
 // How many minutes from now one may be set for.
 const MOST_MINUTES = 24 * 60;
+// A repeating message is left alone this long after it was sent.
+const REST = MINUTE;
 
 export type DelayedSend = {
   sessionId: string;
@@ -56,14 +61,17 @@ export type DelayedSend = {
   mode?: 'reset' | 'after';
   at?: number;
   after?: number;
+  // Sent before every lapse of the cache, not once; after a send nothing is done with it until `restUntil`.
+  repeat?: boolean;
+  restUntil?: number;
 };
 // What the user picks in the menu.
 export type DelayedChoice =
-  | { mode: 'cache'; before: number }
+  | { mode: 'cache'; before: number; repeat?: boolean }
   | { mode: 'reset'; at: number }
   | { mode: 'after'; after: number };
 export const sendAt = (item: DelayedSend) =>
-  item.mode ? item.at! : item.expiresAt - item.before * MINUTE;
+  item.mode ? item.at! : Math.max(item.expiresAt - item.before * MINUTE, item.restUntil ?? 0);
 export const giveUpAt = (item: DelayedSend) =>
   item.mode ? item.at! + AT_GRACE : item.expiresAt - GIVE_UP_BEFORE;
 
@@ -189,6 +197,18 @@ export function useDelayedSends({
     if (item && !item.mode && at > item.expiresAt)
       change((all) => ({ ...all, [sessionId]: { ...item, expiresAt: at } }));
   };
+  // Sent: gone, or, when it repeats, set for the cache this send writes. One cancelled meanwhile stays gone.
+  const sent = (sessionId: string) => {
+    const item = latest.current[sessionId];
+    if (!item?.repeat) return void remove(sessionId);
+    const now = Date.now();
+    change((all) => ({
+      ...all,
+      [sessionId]: { ...item, expiresAt: now + item.ttl, restUntil: now + REST },
+    }));
+  };
+  const known = useRef(sessions);
+  known.current = sessions;
   const minute = useMinute();
   useEffect(() => {
     if (expiry) extend(expiry.sessionId, expiry.at);
@@ -200,7 +220,8 @@ export function useDelayedSends({
       const before = busy.current.get(session.id);
       busy.current.set(session.id, now);
       const item = latest.current[session.id];
-      // A turn that went to the session's own delayed message ends with it gone, so this is another turn.
+      // A turn that went to the session's own delayed message ends with it gone, so this is another turn; or it repeats,
+      // and its next time counts from this turn's end too.
       if (before && !now && item) extend(session.id, Date.now() + item.ttl);
     }
   }, [sessions]);
@@ -210,13 +231,16 @@ export function useDelayedSends({
       for (const item of Object.values(latest.current)) {
         if (now < sendAt(item) || trying.current.has(item.sessionId)) continue;
         if (now >= giveUpAt(item)) {
+          // A turn going on keeps writing the cache, and its end moves a repeating message on.
+          const session = known.current.find((one) => one.id === item.sessionId);
+          if (item.repeat && session && working(session)) continue;
           remove(item.sessionId);
           handlers.current.gaveUp(item);
           continue;
         }
         trying.current.add(item.sessionId);
         try {
-          if (await handlers.current.attempt(item)) remove(item.sessionId);
+          if (await handlers.current.attempt(item)) sent(item.sessionId);
         } catch (error) {
           remove(item.sessionId);
           handlers.current.gaveUp(item, error instanceof Error ? error.message : String(error));
@@ -237,9 +261,10 @@ export function useDelayedSends({
   };
 }
 
-// The button beside the send button: picks when the draft is sent, before the cache lapses or a minute after the
-// five-hour quota is reset. Held Shift, the first asks how many minutes before, the second how many minutes from now,
-// starting with those until that minute after the reset. With no reset known, the second always asks.
+// The button beside the send button: picks when the draft is sent, before every lapse of the cache, before the next one
+// only, or a minute after the five-hour quota is reset. Held Shift, the first two ask how many minutes before, the last
+// how many minutes from now, starting with those until that minute after the reset. With no reset known, the last
+// always asks.
 export function DelayedSendButton({
   drafts,
   sessionId,
@@ -262,7 +287,7 @@ export function DelayedSendButton({
   const t = useT();
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(sessionId));
   const [menu, setMenu] = useState<MenuPosition | null>(null);
-  const [asking, setAsking] = useState<'cache' | 'after' | null>(null);
+  const [asking, setAsking] = useState<'repeat' | 'cache' | 'after' | null>(null);
   // Whether Shift was held as an item was picked: the menu does not hand its items the event.
   const shift = useRef(false);
   useEffect(() => {
@@ -294,10 +319,10 @@ export function DelayedSendButton({
       : null;
   const reset = resetAt && resetAt > now ? resetAt + MINUTE : null;
   const before = Math.min(USUAL_BEFORE, most);
-  const pick = (what: 'cache' | 'after') => {
+  const pick = (what: 'repeat' | 'cache' | 'after') => {
     setMenu(null);
     if (shift.current) setAsking(what);
-    else if (what === 'cache') choose({ mode: 'cache', before });
+    else if (what !== 'after') choose({ mode: 'cache', before, repeat: what === 'repeat' });
     else if (reset) choose({ mode: 'reset', at: reset });
     else setAsking('after');
   };
@@ -319,6 +344,19 @@ export function DelayedSendButton({
           {...menu}
           label={t('custom:delayed.menuLabel')}
           items={[
+            {
+              id: 'repeat',
+              label: noCache
+                ? t('custom:delayed.repeatPlain', { minutes: USUAL_BEFORE })
+                : t('custom:delayed.repeatOption', {
+                    minutes: before,
+                    time: clock(t, expiresAt! - before * MINUTE),
+                  }),
+              detail: noCache ?? t('custom:delayed.repeatDetail'),
+              hint: noCache ? undefined : t('custom:delayed.shiftHint'),
+              disabled: !!noCache,
+              run: () => pick('repeat'),
+            },
             {
               id: 'cache',
               label: noCache
@@ -345,9 +383,11 @@ export function DelayedSendButton({
           onClose={() => setMenu(null)}
         />
       )}
-      {asking === 'cache' && expiresAt && (
+      {(asking === 'cache' || asking === 'repeat') && expiresAt && (
         <MinutesDialog
-          title={t('custom:delayed.cacheTitle')}
+          title={t(
+            asking === 'repeat' ? 'custom:delayed.repeatTitle' : 'custom:delayed.cacheTitle',
+          )}
           label={t('custom:delayed.minutesLabel', { least: LEAST_BEFORE, most })}
           least={LEAST_BEFORE}
           most={most}
@@ -361,7 +401,7 @@ export function DelayedSendButton({
           close={() => setAsking(null)}
           choose={(before) => {
             setAsking(null);
-            choose({ mode: 'cache', before });
+            choose({ mode: 'cache', before, repeat: asking === 'repeat' });
           }}
         />
       )}
@@ -484,7 +524,7 @@ export function DelayedSendBar({
                   minutes: item.after ?? 0,
                   giveUp: clock(t, giveUpAt(item)),
                 })
-              : t('custom:delayed.scheduled', {
+              : t(item.repeat ? 'custom:delayed.scheduledRepeat' : 'custom:delayed.scheduled', {
                   time: clock(t, sendAt(item)),
                   expires: clock(t, item.expiresAt),
                   minutes: item.before,
@@ -501,11 +541,13 @@ export function DelayedSendBar({
           {item.text.length > 120 ? `${item.text.slice(0, 120)}…` : item.text}
         </small>
       </p>
-      <button type="button" className="button primary" onClick={sendNow}>
-        {t('custom:delayed.sendNow')}
-      </button>
+      {!item.repeat && (
+        <button type="button" className="button primary" onClick={sendNow}>
+          {t('custom:delayed.sendNow')}
+        </button>
+      )}
       <button type="button" className="button secondary" onClick={cancel}>
-        {t('custom:delayed.cancel')}
+        {t(item.repeat ? 'custom:delayed.stopRepeat' : 'custom:delayed.cancel')}
       </button>
     </div>
   );

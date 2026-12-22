@@ -1212,6 +1212,12 @@ export type Resources = {
       cachePlain: '缓存失效前{{minutes}}分钟发送';
       shiftHint: 'Shift 改分钟数';
       shiftAfter: 'Shift 自定义时间';
+      repeatOption: '缓存失效前{{minutes}}分钟（{{time}}）发送（重复）';
+      repeatPlain: '缓存失效前{{minutes}}分钟发送（重复）';
+      repeatDetail: '每次发出 1 分钟后开始下一轮，直到停止';
+      repeatTitle: '每次缓存失效前多少分钟发送（重复）';
+      scheduledRepeat: '重复发送：下一次 {{time}}（缓存 {{expires}} 失效前 {{minutes}} 分钟）；到 {{giveUp}} 仍未发出则停止重复。';
+      stopRepeat: '停止重复并放回输入框';
     };
   };
   desktop: {
@@ -6439,6 +6445,12 @@ export type Messages = {
   'custom:delayed.cachePlain': { minutes: Value };
   'custom:delayed.shiftHint': Record<string, never>;
   'custom:delayed.shiftAfter': Record<string, never>;
+  'custom:delayed.repeatOption': { minutes: Value; time: Value };
+  'custom:delayed.repeatPlain': { minutes: Value };
+  'custom:delayed.repeatDetail': Record<string, never>;
+  'custom:delayed.repeatTitle': Record<string, never>;
+  'custom:delayed.scheduledRepeat': { time: Value; expires: Value; minutes: Value; giveUp: Value };
+  'custom:delayed.stopRepeat': Record<string, never>;
   'desktop:dialog.addProject': Record<string, never>;
   'desktop:dialog.addFiles': Record<string, never>;
   'desktop:dialog.export': Record<string, never>;

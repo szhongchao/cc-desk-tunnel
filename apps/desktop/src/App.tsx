@@ -1726,6 +1726,7 @@ export function App({
             before: choice.before,
             expiresAt: selectedExpiry!.at,
             ttl: selectedExpiry!.ttl,
+            repeat: choice.repeat,
           }
         : choice.mode === 'reset'
           ? { sessionId, text, ...cache, mode: 'reset', at: choice.at }
