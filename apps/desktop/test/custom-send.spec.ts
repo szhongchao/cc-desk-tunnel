@@ -1,4 +1,4 @@
-// [custom] The question before a message runs in the desktop client.
+// [custom] The question before a message runs in the desktop client, and delayed send.
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -171,6 +171,13 @@ async function open(
   return { sent, session, push: (value: unknown) => push(value) };
 }
 
+// Picks the menu item with Shift held and answers the dialog it opens with a number of minutes.
+async function minutes(page: Page, item: string, count: number) {
+  await page.getByRole('menuitem', { name: new RegExp(item) }).click({ modifiers: ['Shift'] });
+  await page.getByRole('spinbutton').fill(String(count));
+  await page.getByRole('button', { name: '确定', exact: true }).click();
+}
+
 const box = (page: Page) => page.getByRole('textbox', { name: '消息' });
 const sends = (sent: { type: string; [key: string]: unknown }[], type = 'message.send') =>
   sent.filter((message) => message.type === type);
@@ -219,4 +226,251 @@ test('with a ccdt terminal open, the message goes to it without asking', async (
   await expect(
     page.locator('dialog[open]').filter({ hasText: '将在桌面客户端中执行' }),
   ).toHaveCount(0);
+});
+
+test('delayed send goes out the chosen minutes before the cache lapses', async ({ page }) => {
+  // The cache was written 50 minutes ago and lapses in 10.
+  const { sent } = await open(page, { minutes: 50, terminal: true });
+  await box(page).fill('稍后发送');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await minutes(page, '缓存失效前\\d+分钟', 5);
+  const bar = page.locator('.delayed-send-bar');
+  await expect(bar).toContainText('缓存');
+  await expect(bar).toContainText('稍后发送');
+  await expect(box(page)).toHaveText('');
+  await page.clock.fastForward('04:30');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await page.clock.fastForward('00:40');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+  expect(sends(sent, 'terminal.send')[0].text).toBe('稍后发送');
+  await expect(bar).toHaveCount(0);
+});
+
+test('a delayed message the service refuses is not tried again and comes back at once', async ({
+  page,
+}) => {
+  const { sent } = await open(page, { minutes: 50, failSends: true });
+  await box(page).fill('发不出去');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await minutes(page, '缓存失效前\\d+分钟', 5);
+  await page
+    .locator('dialog[open]')
+    .filter({ hasText: '将在桌面客户端中执行' })
+    .getByRole('button', { name: '确认', exact: true })
+    .click();
+  const bar = page.locator('.delayed-send-bar');
+  await expect(bar).toBeVisible();
+  await page.clock.fastForward('05:10');
+  await expect.poll(() => sends(sent).length).toBe(1);
+  await expect(bar).toHaveCount(0);
+  await expect(box(page)).toHaveText('发不出去');
+  await page.clock.fastForward('01:00');
+  expect(sends(sent)).toHaveLength(1);
+});
+
+test('a delayed message the session cannot take until 2 minutes before the cache lapses comes back', async ({
+  page,
+}) => {
+  const { sent } = await open(page, { minutes: 50, busy: true });
+  await box(page).fill('一直在忙');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await minutes(page, '缓存失效前\\d+分钟', 5);
+  const confirm = page.locator('dialog[open]').filter({ hasText: '将在桌面客户端中执行' });
+  if (await confirm.isVisible())
+    await confirm.getByRole('button', { name: '确认', exact: true }).click();
+  const bar = page.locator('.delayed-send-bar');
+  await page.clock.fastForward('05:10');
+  await expect(bar).toContainText('正在等待');
+  await page.clock.fastForward('03:00');
+  await expect(bar).toHaveCount(0);
+  await expect(box(page)).toHaveText('一直在忙');
+  expect(sends(sent)).toHaveLength(0);
+});
+
+test('cancel puts the delayed message back in the box', async ({ page }) => {
+  await open(page, { minutes: 50, terminal: true });
+  await box(page).fill('先不发');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await minutes(page, '缓存失效前\\d+分钟', 3);
+  await page.locator('.delayed-send-bar').getByRole('button', { name: '取消并放回输入框' }).click();
+  await expect(box(page)).toHaveText('先不发');
+});
+
+test('a later turn that writes the cache again moves the delayed message later', async ({
+  page,
+}) => {
+  // The cache lapses in 10 minutes; the message is set for 5 minutes before, in 5 minutes.
+  const { sent, session, push } = await open(page, { minutes: 50, terminal: true });
+  await box(page).fill('跟着缓存走');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await minutes(page, '缓存失效前\\d+分钟', 5);
+  const bar = page.locator('.delayed-send-bar');
+  await expect(bar).toBeVisible();
+  const before = await bar.innerText();
+  // The ccdt terminal works on a turn for a minute and comes back to rest: the cache is now an hour from then.
+  const run = session.activeRun!;
+  push({
+    type: 'session.updated',
+    session: { ...session, activeRun: { ...run, activity: 'working' } },
+  });
+  await page.clock.fastForward('01:00');
+  push({
+    type: 'session.updated',
+    session: { ...session, activeRun: { ...run, activity: 'idle' } },
+  });
+  await expect.poll(() => bar.innerText()).not.toBe(before);
+  await page.clock.fastForward('05:00');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await expect(bar).toBeVisible();
+  // 55 minutes after the turn, 5 before its cache lapses, it goes.
+  await page.clock.fastForward('50:30');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+});
+
+test('the cache is counted from the start of the turn’s last request: its last tool result, else its message', async ({
+  page,
+}) => {
+  // The turn ended 50 minutes ago, but its last request went out with the tool result 52 minutes ago: the one-hour
+  // cache lapses in 8 minutes, not 10, and 5 minutes before is in 3.
+  const { sent } = await open(page, { minutes: 50, asked: 55, toolResult: 52, terminal: true });
+  await box(page).fill('按最后一次请求算');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await minutes(page, '缓存失效前\\d+分钟', 5);
+  await page.clock.fastForward('02:30');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await page.clock.fastForward('00:40');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+});
+
+test('every request of a turn going on writes the cache again: the delayed message moves with it', async ({
+  page,
+}) => {
+  // The cache lapses in 10 minutes; the message is set for 5 minutes before, in 5 minutes.
+  const { sent, session, push } = await open(page, { minutes: 50, terminal: true });
+  await box(page).fill('跟着请求走');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await minutes(page, '缓存失效前\\d+分钟', 5);
+  const bar = page.locator('.delayed-send-bar');
+  await expect(bar).toBeVisible();
+  const before = await bar.innerText();
+  // The ccdt terminal works on a long turn: 3 minutes in, a tool result goes back to the model and it answers. The
+  // turn has not ended, but the cache now lasts an hour from that request.
+  const run = session.activeRun!;
+  push({
+    type: 'session.updated',
+    session: { ...session, activeRun: { ...run, activity: 'working' } },
+  });
+  await page.clock.fastForward('03:00');
+  const now = new Date(await page.evaluate(() => Date.now())).toISOString();
+  const event = (sequence: number, payload: unknown) => ({
+    type: 'session.event',
+    event: { sessionId: session.id, runId: randomUUID(), sequence, createdAt: now, payload },
+  });
+  push(
+    event(100, {
+      type: 'tool.result',
+      toolId: 'tool-2',
+      status: 'completed',
+      output: 'ok',
+      exitCode: 0,
+    }),
+  );
+  push(event(101, { type: 'text.delta', messageId: randomUUID(), text: '继续' }));
+  await expect.poll(() => bar.innerText()).not.toBe(before);
+  push({
+    type: 'session.updated',
+    session: { ...session, activeRun: { ...run, activity: 'idle' } },
+  });
+  // Where it was set for (5 minutes in) it does not go.
+  await page.clock.fastForward('03:00');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await expect(bar).toBeVisible();
+  // 55 minutes after that request, 5 before its cache lapses, it goes.
+  await page.clock.fastForward('52:30');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+});
+
+test('without the figures of a finished turn among the events, the cache is taken to last an hour', async ({
+  page,
+}) => {
+  // A long turn fills the page the window was given: its answer is there, no turn's figures. The request went out 50
+  // minutes ago, so the cache lapses in 10 and 5 minutes before is in 5.
+  const { sent } = await open(page, { minutes: 50, terminal: true, figures: false });
+  await box(page).fill('没有缓存时长也能算');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await minutes(page, '缓存失效前\\d+分钟', 5);
+  await page.clock.fastForward('04:30');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await page.clock.fastForward('00:40');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+});
+
+test('a message set for a minute after the five-hour quota resets goes then, and does not follow the cache', async ({
+  page,
+}) => {
+  // The quota resets in 30 minutes: the message goes in 31, though the cache lapses in 10.
+  const { sent } = await open(page, { minutes: 50, terminal: true, resetIn: 30 });
+  await box(page).fill('额度恢复后发送');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await page.getByRole('menuitem', { name: /5小时额度重置后1分钟（\d\d:\d\d）发送/ }).click();
+  const bar = page.locator('.delayed-send-bar');
+  await expect(bar).toContainText('5 小时额度重置后 1 分钟');
+  await page.clock.fastForward('30:30');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await page.clock.fastForward('00:40');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+  expect(sends(sent, 'terminal.send')[0].text).toBe('额度恢复后发送');
+});
+
+test('a message set for a number of minutes from now goes then, even with no cache to go by', async ({
+  page,
+}) => {
+  const { sent } = await open(page, { minutes: 70, terminal: true });
+  await box(page).fill('二十分钟后发送');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  // The cache lapsed 10 minutes ago: only a set time can be picked.
+  await expect(page.getByRole('menuitem', { name: /缓存失效前10分钟发送/ })).toBeDisabled();
+  // The quota's reset is not known: its item asks for the minutes from now, Shift or not.
+  await page.getByRole('menuitem', { name: /5小时额度重置后1分钟发送/ }).click();
+  await expect(page.getByRole('spinbutton')).toHaveValue('50');
+  await page.getByRole('spinbutton').fill('20');
+  await page.getByRole('button', { name: '确定', exact: true }).click();
+  await expect(page.locator('.delayed-send-bar')).toContainText('20 分钟后');
+  await page.clock.fastForward('19:30');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await page.clock.fastForward('00:40');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+});
+
+test('with Shift the quota’s item asks for the minutes from now, starting with those until a minute after the reset', async ({
+  page,
+}) => {
+  const { sent } = await open(page, { minutes: 50, terminal: true, resetIn: 30 });
+  await box(page).fill('自定义时间');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await page
+    .getByRole('menuitem', { name: /5小时额度重置后1分钟（\d\d:\d\d）发送/ })
+    .click({ modifiers: ['Shift'] });
+  await expect(page.getByRole('spinbutton')).toHaveValue('31');
+  await page.getByRole('spinbutton').fill('15');
+  await page.getByRole('button', { name: '确定', exact: true }).click();
+  await expect(page.locator('.delayed-send-bar')).toContainText('15 分钟后');
+  await page.clock.fastForward('14:30');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await page.clock.fastForward('00:40');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+});
+
+test('without Shift the cache’s item goes with its usual 10 minutes', async ({ page }) => {
+  // The cache lapses in 30 minutes: 10 before is in 20.
+  const { sent } = await open(page, { minutes: 30, terminal: true });
+  await box(page).fill('默认十分钟');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await expect(page.getByRole('menuitem')).toHaveCount(2);
+  await page.getByRole('menuitem', { name: /缓存失效前10分钟（\d\d:\d\d）发送/ }).click();
+  await expect(page.getByRole('spinbutton')).toHaveCount(0);
+  await page.clock.fastForward('19:30');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await page.clock.fastForward('00:40');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
 });

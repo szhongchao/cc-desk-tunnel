@@ -138,8 +138,18 @@ import Sidebar from './Sidebar.tsx';
 import TitleBar from './TitleBar.tsx';
 import type { BarMenu } from './TitleBar.tsx';
 import IdleReminder from './IdleReminder.tsx';
-// [custom] 未开 ccdt 终端时发送前确认
+// [custom] 未开 ccdt 终端时发送前确认；延迟发送
 import { useDesktopRunConfirm } from './CustomDesktopRunConfirm.tsx';
+import {
+  DelayedSendBar,
+  DelayedSendButton,
+  cacheExpiry,
+  gaveUpNotice,
+  hourResetAt,
+  useDelayedSends,
+  useMinute,
+} from './CustomDelayedSend.tsx';
+import type { DelayedChoice, DelayedSend } from './CustomDelayedSend.tsx';
 import { CcdtDialog } from './CcdtDialog.tsx';
 import { SetupTokenDialog } from './SetupTokenDialog.tsx';
 import { ForwardRequestDialog } from './ForwardSettings.tsx';
@@ -1662,8 +1672,74 @@ export function App({
       }),
     host.schedules,
   );
-  // [custom] 未开 ccdt 终端时发送前确认（CustomDesktopRunConfirm.tsx）
+  // [custom] 未开 ccdt 终端时发送前确认；延迟发送（CustomDesktopRunConfirm.tsx、CustomDelayedSend.tsx）
   const desktopRunConfirm = useDesktopRunConfirm();
+  const minute = useMinute();
+  const selectedExpiry = useMemo(() => cacheExpiry(events), [events, minute]);
+  const joinDraft = (sessionId: string, text: string) => {
+    setDraft(sessionId, (current) => (current.trim() ? `${text}\n\n${current.trim()}` : text));
+  };
+  const delayedSends = useDelayedSends({
+    expiry: selected && selectedExpiry ? { sessionId: selected.id, at: selectedExpiry.at } : null,
+    sessions: state.sessions,
+    attempt: async (item: DelayedSend) => {
+      const { status, sessions } = client.state;
+      if (status !== 'connected') return false;
+      const session = sessions.find((one) => one.id === item.sessionId);
+      if (!session) throw new Error(t('custom:delayed.sessionGone'));
+      const run = session.activeRun;
+      if (run?.surface === 'terminal')
+        return typeIntoTerminal((command) => client.request(command), session.id, run, item.text);
+      if (run) return false;
+      await client.request({
+        type: 'message.send',
+        sessionId: session.id,
+        text: item.text,
+        scenario: 'chat',
+      });
+      return true;
+    },
+    gaveUp: (item: DelayedSend, error?: string) => {
+      const title =
+        client.state.sessions.find((one) => one.id === item.sessionId)?.title ?? item.sessionId;
+      joinDraft(item.sessionId, item.text);
+      notifications.push({
+        kind: 'schedule',
+        title: t('custom:delayed.notSent'),
+        body: gaveUpNotice(t, item, title, error),
+        sessionId: item.sessionId,
+      });
+    },
+  });
+  async function scheduleDelayed(choice: DelayedChoice) {
+    if (!selected || (choice.mode === 'cache' && !selectedExpiry)) return;
+    const sessionId = selected.id;
+    const text = drafts.get(sessionId);
+    if (!text.trim()) return;
+    if (nativeMode && !terminalRun && !(await desktopRunConfirm.confirm())) return;
+    const cache = { before: 0, expiresAt: 0, ttl: 0 };
+    delayedSends.schedule(
+      choice.mode === 'cache'
+        ? {
+            sessionId,
+            text,
+            before: choice.before,
+            expiresAt: selectedExpiry!.at,
+            ttl: selectedExpiry!.ttl,
+          }
+        : choice.mode === 'reset'
+          ? { sessionId, text, ...cache, mode: 'reset', at: choice.at }
+          : {
+              sessionId,
+              text,
+              ...cache,
+              mode: 'after',
+              after: choice.after,
+              at: Date.now() + choice.after * 60_000,
+            },
+    );
+    setDraft(sessionId, '');
+  }
   // Where a session of another computer is to be on this one; null when the user gives none.
   async function placeHere(session: Session) {
     const path = window.desktop
@@ -3149,8 +3225,23 @@ export function App({
                 }}
               />
             )}
-            {/* [custom] “将在桌面客户端中执行”对话框 */}
+            {/* [custom] 延迟发送的待发条与“将在桌面客户端中执行”对话框 */}
             {desktopRunConfirm.dialog}
+            {selected && (!away || remote) && delayedSends.items[selected.id] && (
+              <DelayedSendBar
+                item={delayedSends.items[selected.id]!}
+                sendNow={() => {
+                  const item = delayedSends.cancel(selected.id);
+                  if (!item) return;
+                  joinDraft(selected.id, item.text);
+                  void send(item.text);
+                }}
+                cancel={() => {
+                  const item = delayedSends.cancel(selected.id);
+                  if (item) joinDraft(selected.id, item.text);
+                }}
+              />
+            )}
             {selected && away && !remote && queuePanel && (
               <div className="composer-area">{queuePanel}</div>
             )}
@@ -3205,6 +3296,20 @@ export function App({
                 queuePanel={queuePanel}
                 pending={pending.length > 0}
                 takeBack={inputDisabled || !ownsRun ? undefined : takeBack}
+                tools={
+                  // [custom] 延迟发送
+                  nativeMode ? (
+                    <DelayedSendButton
+                      drafts={drafts}
+                      sessionId={selected.id}
+                      expiresAt={selectedExpiry?.at ?? null}
+                      resetAt={hourResetAt(quota)}
+                      pending={!!delayedSends.items[selected.id]}
+                      disabled={!connected}
+                      choose={(choice) => void scheduleDelayed(choice)}
+                    />
+                  ) : undefined
+                }
                 send={(text) => {
                   void send(text);
                 }}
