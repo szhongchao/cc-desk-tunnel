@@ -4,6 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
 import type { Session } from '@cc-desk-tunnel/protocol';
 
+// [custom] 未开 ccdt 终端时的“将在桌面客户端中执行”确认框：这里的发送不测它，预先静默
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('ccdt.custom.desktopRunQuietUntil', String(Date.now() + 86_400_000)),
+  );
+});
+
 for (const delivery of ['not_sent', 'unconfirmed', 'received'] as const) {
   test(`editing a ${delivery} message uses its confirmed delivery state`, async ({ page }) => {
     const now = new Date().toISOString();
