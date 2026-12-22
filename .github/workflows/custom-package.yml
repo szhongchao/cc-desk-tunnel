@@ -1,0 +1,83 @@
+# [custom] 打包本仓库自己的版本：Windows x64 安装包、macOS arm64 安装包、服务端程序包。
+# 推送 custom/main 时自动运行（只改文档不运行），文件在该次运行的 Artifacts 里保留 30 天。
+# 步骤照上游 package.yml 的对应任务；不创建 Release，也不改程序里的更新地址。
+name: custom-package
+on:
+  push:
+    branches: [custom/main]
+    paths-ignore: ['**/*.md']
+  # 网页上的手动运行按钮只在默认分支也有本文件时出现。
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: custom-package-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, runner: windows-2022 }
+          - { name: macos-arm64, runner: macos-15 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+            .tools
+          key: packaging-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'scripts/prepare-windows.ps1') }}
+      - run: npm ci
+      # 下载 Electron 和打包工具偶尔超时，一分钟后再试一次。
+      - run: npm run setup:desktop || (sleep 60 && npm run setup:desktop)
+      - if: runner.os == 'Windows'
+        run: npm run prepare:windows:package || (sleep 60 && npm run prepare:windows:package)
+      # 两个打包命令最后都会离线启动打好的程序，启动不了就算失败。
+      - if: runner.os == 'Windows'
+        run: npm run package:windows || (sleep 60 && npm run package:windows)
+      - if: runner.os == 'macOS'
+        run: npm run package:macos -- --arm64 || (sleep 60 && npm run package:macos -- --arm64)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            artifacts/windows/*.exe
+            artifacts/macos/*.dmg
+          if-no-files-found: error
+          retention-days: 30
+  server:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci --include=dev --workspace=@cc-desk-tunnel/desktop --workspace=@cc-desk-tunnel/protocol
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+      - run: |
+          version="$(node -p "require('./apps/desktop/package.json').version")"
+          mkdir -p artifacts/server
+          node scripts/package-server.mjs "artifacts/server/cc-desk-tunnel-server-$version.tar.gz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: server
+          path: artifacts/server/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30

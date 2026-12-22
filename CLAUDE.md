@@ -145,6 +145,8 @@ npm run package:macos -- --arm64      # 不写架构则按本机；--x64 交叉�
 
 **没有 Mac 时**：在我自己的 GitHub 仓库 Actions 里手动运行 `package` 工作流（`release` 输入留空），会在 `macos-15`(arm64)、`macos-15-intel`、`windows-2022`、`ubuntu-24.04` 上分别打包并启动检查，产物在该次运行的 Artifacts 里保留 3 天（`macos-arm64`、`windows-x64`、`linux-x64`、`server`、`cli-*`）。
 
+**GitHub 自动打包**：推送 `custom/main` 到我的 fork（只改 .md 除外）时，`.github/workflows/custom-package.yml` 自动打 Windows x64、macOS arm64 安装包和服务端程序包，在该次运行的 Artifacts 里保留 30 天（`windows-x64`、`macos-arm64`、`server`）。不创建 Release；程序的更新地址仍是上游。
+
 ### 4.4 Linux 客户端（deb，x64）
 
 `npm run package:linux`（在 Linux 上）→ `artifacts/linux/*.deb`。
@@ -195,6 +197,7 @@ Git 布局：
 | 发送前确认：会话没开 ccdt 终端时弹“将在桌面客户端中执行”（取消 / 确认 / 静默十分钟（确认）） | `apps/desktop/src/CustomDesktopRunConfirm.tsx` | `App.tsx`：`send()` 开头一处 `desktopRunConfirm.confirm()`，渲染处 `{desktopRunConfirm.dialog}` | 静默对本窗口所有会话生效，存 localStorage `ccdt.custom.desktopRunQuietUntil`；上游 UI 测试 `slash-commands.spec.ts`、`request-interruption.spec.ts` 顶部各加了一段 `[custom]` beforeEach 预先静默 |
 | 延迟发送：缓存失效前 N 分钟自动发送，失效前 2 分钟仍未发出则放弃并放回输入框；缓存被新一轮刷新时发送时间随之后延；服务端拒绝发送时与定时任务一致，不重试，立即放回输入框并通知（会话忙、未连接才重试）；缓存起点取会话最新一次模型请求的开始（会话事件里最后一个之后有模型回复的 tool.result 或用户消息的时间），一轮进行中每次请求都随之后延，另外每分钟重新计算一次；手里的事件里没有缓存时长（长的一轮占满了客户端拿到的那一页）时按 1 小时算，不额外请求服务端。菜单两项：“缓存失效前10分钟（HH:MM）发送”、“5小时额度重置后1分钟（HH:MM）发送”；按住 Shift 点第一项弹窗改“缓存失效前多少分钟”（3 分钟起），按住 Shift 点第二项弹窗填“从现在起多少分钟后发送”（1～1440，默认填到额度重置后 1 分钟的分钟数）；不知道重置时间时点第二项直接弹此窗（默认 50）。第二项取账号额度里 five_hour 的 resetsAt；它和自定义分钟数都是固定时刻，不随缓存后延，到点会话忙或未连接时最多再等 10 分钟（同定时任务），之后放回输入框 | `apps/desktop/src/CustomDelayedSend.tsx` | `App.tsx`：`useDelayedSends`/`scheduleDelayed` 一段（含 `gaveUpNotice`、`hourResetAt(quota)`）（在 `useSchedules` 之后）、`DelayedSendBar` 渲染、给 `<Composer>` 的 `tools` 属性（草稿在 `drafts.ts` 的 `DraftStore` 里，按钮自己订阅，`App.tsx` 用 `drafts.get()` 取）；`Composer.tsx`：新增可选属性 `tools` 并渲染在停止/发送按钮前 | 只在窗口开着且已连接时发送；待发消息存 localStorage `ccdt.custom.delayedSends`；正在看的会话按事件精确后延，其他会话按“一轮结束时刻 + 缓存时长”估算 |
 | 输入框旁的额度按钮在“5 小时 N%”后显示该窗口的重置时间（本地时间，格式 ` T15:20`） | `apps/desktop/src/CustomQuotaReset.ts`、`apps/desktop/test-main/custom-quota-reset.test.mjs` | `ComposerControls.tsx`：一个 import，按钮文字的 `quota.map` 改为追加 `hourResetSuffix(...)`；上游测试 `live-status.spec.ts:200` 的期望文字改为正则（`[custom]` 注释） | 只加时间，不加日期；按钮的悬停提示不变 |
+| GitHub 自动打包 | `.github/workflows/custom-package.yml` | 无 | 步骤照上游 `package.yml`；移植时对照上游该文件有没有改动 |
 | 上面两项的文案 | `packages/i18n/src/locales/{zh-CN,en}/custom.json` | `packages/i18n/src/catalogs.ts` 登记 `custom` 命名空间（4 处 `[custom]`）；`resources.d.ts` 由 `node scripts/i18n-types.mjs` 生成 | |
 | 测试 | `apps/desktop/test/custom-send.spec.ts`（15 个用例） | | 跑 UI 测试：`$env:PLAYWRIGHT_CHANNEL='chrome'; npm run test:ui`（本机没装 Playwright 自带浏览器）。完整跑一次约 10 分钟 |
 
