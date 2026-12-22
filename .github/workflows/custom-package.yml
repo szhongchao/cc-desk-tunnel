@@ -1,5 +1,7 @@
 # [custom] 打包本仓库自己的版本：Windows x64 安装包、macOS arm64 安装包、服务端程序包。
-# 推送 custom/main 时自动运行（只改文档不运行），全部打好后发布到本仓库的 Releases。
+# 推送 custom/main 时自动运行（只改文档不运行），发布到本仓库的 Releases：
+# Windows 和服务端打好就发布，Mac 包打好后补进同一个 Release（GitHub 的 Mac 机器常要排队，分不到时任务会被取消，
+# 在该次运行的页面点 Re-run failed jobs 即可补上）。
 # 步骤照上游 package.yml 的对应任务；不改程序里的更新地址。
 name: custom-package
 on:
@@ -14,15 +16,8 @@ concurrency:
   group: custom-package-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  desktop:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: windows-x64, runner: windows-2022 }
-          - { name: macos-arm64, runner: macos-15 }
-    name: ${{ matrix.name }}
-    runs-on: ${{ matrix.runner }}
+  windows:
+    runs-on: windows-2022
     timeout-minutes: 25
     defaults:
       run:
@@ -38,6 +33,35 @@ jobs:
           path: |
             ~/AppData/Local/electron/Cache
             ~/AppData/Local/electron-builder/Cache
+            .tools
+          key: packaging-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'scripts/prepare-windows.ps1') }}
+      - run: npm ci
+      # 下载 Electron 和打包工具偶尔超时，一分钟后再试一次。
+      - run: npm run setup:desktop || (sleep 60 && npm run setup:desktop)
+      - run: npm run prepare:windows:package || (sleep 60 && npm run prepare:windows:package)
+      # 打包命令最后会离线启动打好的程序，启动不了就算失败；Mac 同。
+      - run: npm run package:windows || (sleep 60 && npm run package:windows)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: artifacts/windows/*.exe
+          if-no-files-found: error
+          retention-days: 3
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
             .tools
@@ -45,19 +69,11 @@ jobs:
       - run: npm ci
       # 下载 Electron 和打包工具偶尔超时，一分钟后再试一次。
       - run: npm run setup:desktop || (sleep 60 && npm run setup:desktop)
-      - if: runner.os == 'Windows'
-        run: npm run prepare:windows:package || (sleep 60 && npm run prepare:windows:package)
-      # 两个打包命令最后都会离线启动打好的程序，启动不了就算失败。
-      - if: runner.os == 'Windows'
-        run: npm run package:windows || (sleep 60 && npm run package:windows)
-      - if: runner.os == 'macOS'
-        run: npm run package:macos -- --arm64 || (sleep 60 && npm run package:macos -- --arm64)
+      - run: npm run package:macos -- --arm64 || (sleep 60 && npm run package:macos -- --arm64)
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.name }}
-          path: |
-            artifacts/windows/*.exe
-            artifacts/macos/*.dmg
+          name: macos-arm64
+          path: artifacts/macos/*.dmg
           if-no-files-found: error
           retention-days: 3
   server:
@@ -81,44 +97,57 @@ jobs:
           path: artifacts/server/*.tar.gz
           if-no-files-found: error
           retention-days: 3
-  # 三个包都打好才发布。标签用 custom-<上游版本>-<运行序号>，不与上游的 vX.Y.Z 相混。
+  # 标签用 custom-<上游版本>-<运行序号>，不与上游的 vX.Y.Z 相混。重跑同一次运行时标签已经在了，只替换文件。
   release:
-    needs: [desktop, server]
+    needs: [windows, server]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
+          pattern: '{windows-x64,server}'
           path: release
           merge-multiple: true
-      - env:
+      - id: publish
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(node -p "require('./apps/desktop/package.json').version")"
           tag="custom-$version-$GITHUB_RUN_NUMBER"
-          # 桌面安装包下载后带着 windows/、macos/ 一层目录：都移到同一层。
-          find release -mindepth 2 -type f -exec mv -t release {} +
-          find release -mindepth 1 -type d -empty -delete
-          (cd release && sha256sum -- * > ../SHA256SUMS)
-          mv SHA256SUMS release/
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
           {
             echo "基于上游 v$version 的定制版，提交 $GITHUB_SHA。"
             echo
             echo "最近一次改动：$(git log -1 --format=%s)"
             echo
-            echo "安装包没有签名。程序内的更新地址仍是上游仓库，升级会换回上游官方版。"
+            echo "Mac 安装包单独打，可能晚一些出现在下面。每个文件的 SHA256 见文件列表。"
             echo
-            echo '```'
-            cat release/SHA256SUMS
-            echo '```'
+            echo "安装包没有签名。程序内的更新地址仍是上游仓库，升级会换回上游官方版。"
           } > notes.md
-          # 重跑同一次运行时，标签已经在了：只替换文件。
           if gh release view "$tag" > /dev/null 2>&1; then
             gh release upload "$tag" release/* --clobber
           else
             gh release create "$tag" release/* --target "$GITHUB_SHA" --latest \
               --title "定制版 $version-$GITHUB_RUN_NUMBER" --notes-file notes.md
           fi
+  release-macos:
+    needs: [release, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-arm64
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: gh release upload "$TAG" release/*.dmg --clobber

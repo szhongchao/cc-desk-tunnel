@@ -145,7 +145,7 @@ npm run package:macos -- --arm64      # 不写架构则按本机；--x64 交叉�
 
 **没有 Mac 时**：在我自己的 GitHub 仓库 Actions 里手动运行 `package` 工作流（`release` 输入留空），会在 `macos-15`(arm64)、`macos-15-intel`、`windows-2022`、`ubuntu-24.04` 上分别打包并启动检查，产物在该次运行的 Artifacts 里保留 3 天（`macos-arm64`、`windows-x64`、`linux-x64`、`server`、`cli-*`）。
 
-**GitHub 自动打包**：推送 `custom/main` 到我的 fork（只改 .md 除外）时，`.github/workflows/custom-package.yml` 自动打 Windows x64、macOS arm64 安装包和服务端程序包，三个都成功后发布到 fork 的 Releases，标签为 `custom-<上游版本>-<运行序号>`。程序的更新地址仍是上游。
+**GitHub 自动打包**：推送 `custom/main` 到我的 fork（只改 .md 除外）时，`.github/workflows/custom-package.yml` 自动打 Windows x64、macOS arm64 安装包和服务端程序包，发布到 fork 的 Releases，标签为 `custom-<上游版本>-<运行序号>`。Windows 和服务端打好就先发布，Mac 包随后补进同一个 Release；GitHub 的 Mac 机器分不到时任务会被取消，在该次运行的页面点 Re-run failed jobs 补上。程序的更新地址仍是上游。
 
 ### 4.4 Linux 客户端（deb，x64）
 
