@@ -428,10 +428,13 @@ test('a message set for a number of minutes from now goes then, even with no cac
   const { sent } = await open(page, { minutes: 70, terminal: true });
   await box(page).fill('二十分钟后发送');
   await page.getByRole('button', { name: '延迟发送', exact: true }).click();
-  // The cache lapsed 10 minutes ago: only the set times can be picked.
+  // The cache lapsed 10 minutes ago: only a set time can be picked.
   await expect(page.getByRole('menuitem', { name: /缓存失效前10分钟发送/ })).toBeDisabled();
-  await expect(page.getByRole('menuitem', { name: /5小时额度重置后1分钟发送/ })).toBeDisabled();
-  await minutes(page, '自定义时间\\d+分钟', 20);
+  // The quota's reset is not known: its item asks for the minutes from now, Shift or not.
+  await page.getByRole('menuitem', { name: /5小时额度重置后1分钟发送/ }).click();
+  await expect(page.getByRole('spinbutton')).toHaveValue('50');
+  await page.getByRole('spinbutton').fill('20');
+  await page.getByRole('button', { name: '确定', exact: true }).click();
   await expect(page.locator('.delayed-send-bar')).toContainText('20 分钟后');
   await page.clock.fastForward('19:30');
   expect(sends(sent, 'terminal.send')).toHaveLength(0);
@@ -439,16 +442,31 @@ test('a message set for a number of minutes from now goes then, even with no cac
   await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
 });
 
-test('without Shift the menu’s items go with their usual minutes: 10 before the cache lapses, or in 50', async ({
+test('with Shift the quota’s item asks for the minutes from now, starting with those until a minute after the reset', async ({
   page,
 }) => {
+  const { sent } = await open(page, { minutes: 50, terminal: true, resetIn: 30 });
+  await box(page).fill('自定义时间');
+  await page.getByRole('button', { name: '延迟发送', exact: true }).click();
+  await page
+    .getByRole('menuitem', { name: /5小时额度重置后1分钟（\d\d:\d\d）发送/ })
+    .click({ modifiers: ['Shift'] });
+  await expect(page.getByRole('spinbutton')).toHaveValue('31');
+  await page.getByRole('spinbutton').fill('15');
+  await page.getByRole('button', { name: '确定', exact: true }).click();
+  await expect(page.locator('.delayed-send-bar')).toContainText('15 分钟后');
+  await page.clock.fastForward('14:30');
+  expect(sends(sent, 'terminal.send')).toHaveLength(0);
+  await page.clock.fastForward('00:40');
+  await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+});
+
+test('without Shift the cache’s item goes with its usual 10 minutes', async ({ page }) => {
   // The cache lapses in 30 minutes: 10 before is in 20.
   const { sent } = await open(page, { minutes: 30, terminal: true });
   await box(page).fill('默认十分钟');
   await page.getByRole('button', { name: '延迟发送', exact: true }).click();
-  await expect(
-    page.getByRole('menuitem', { name: /自定义时间50分钟（\d\d:\d\d）后发送/ }),
-  ).toBeVisible();
+  await expect(page.getByRole('menuitem')).toHaveCount(2);
   await page.getByRole('menuitem', { name: /缓存失效前10分钟（\d\d:\d\d）发送/ }).click();
   await expect(page.getByRole('spinbutton')).toHaveCount(0);
   await page.clock.fastForward('19:30');

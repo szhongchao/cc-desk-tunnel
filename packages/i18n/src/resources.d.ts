@@ -1197,8 +1197,7 @@ export type Resources = {
       sessionGone: '会话已不存在';
       follows: '缓存时间变了（会话又有一轮写入了缓存），发送时间会随之后延。';
       resetOption: '5小时额度重置后1分钟（{{time}}）发送';
-      resetUnknown: '还不知道 5 小时额度的重置时间';
-      afterOption: '自定义时间{{minutes}}分钟（{{time}}）后发送';
+      resetUnknown: '还不知道 5 小时额度的重置时间，点击自定义多少分钟后发送';
       afterTitle: '多少分钟后发送';
       afterAt: '将于 {{time}} 发送';
       afterConfirm: '确定';
@@ -1212,6 +1211,7 @@ export type Resources = {
       minutesLabel: '分钟数（{{least}}～{{most}}）';
       cachePlain: '缓存失效前{{minutes}}分钟发送';
       shiftHint: 'Shift 改分钟数';
+      shiftAfter: 'Shift 自定义时间';
     };
   };
   desktop: {
@@ -6425,7 +6425,6 @@ export type Messages = {
   'custom:delayed.follows': Record<string, never>;
   'custom:delayed.resetOption': { time: Value };
   'custom:delayed.resetUnknown': Record<string, never>;
-  'custom:delayed.afterOption': { minutes: Value; time: Value };
   'custom:delayed.afterTitle': Record<string, never>;
   'custom:delayed.afterAt': { time: Value };
   'custom:delayed.afterConfirm': Record<string, never>;
@@ -6439,6 +6438,7 @@ export type Messages = {
   'custom:delayed.minutesLabel': { least: Value; most: Value };
   'custom:delayed.cachePlain': { minutes: Value };
   'custom:delayed.shiftHint': Record<string, never>;
+  'custom:delayed.shiftAfter': Record<string, never>;
   'desktop:dialog.addProject': Record<string, never>;
   'desktop:dialog.addFiles': Record<string, never>;
   'desktop:dialog.export': Record<string, never>;

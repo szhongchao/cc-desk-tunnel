@@ -25,8 +25,7 @@
     "sessionGone": "The session no longer exists",
     "follows": "When the cache is written again by a later turn, the time to send moves later with it.",
     "resetOption": "1 minute after the 5-hour quota resets ({{time}})",
-    "resetUnknown": "The 5-hour quota’s reset time is not known yet",
-    "afterOption": "In {{minutes}} minutes ({{time}})",
+    "resetUnknown": "The 5-hour quota’s reset time is not known yet; click to choose in how many minutes",
     "afterTitle": "Send in how many minutes",
     "afterAt": "Sent at {{time}}",
     "afterConfirm": "OK",
@@ -39,6 +38,7 @@
     "cacheAt": "Sent at {{time}} (the cache lapses about {{expires}})",
     "minutesLabel": "Minutes ({{least}}–{{most}})",
     "cachePlain": "{{minutes}} minutes before the cache lapses",
-    "shiftHint": "Shift: other minutes"
+    "shiftHint": "Shift: other minutes",
+    "shiftAfter": "Shift: other time"
   }
 }

@@ -32,6 +32,7 @@ const GIVE_UP_BEFORE = 2 * MINUTE;
 const LEAST_BEFORE = 3;
 // The minutes the menu offers as they are; Shift asks for others.
 const USUAL_BEFORE = 10;
+// What the dialog for a number of minutes from now starts with while the quota's reset is not known.
 const USUAL_AFTER = 50;
 const TICK_MS = 5_000;
 // Besides each new event of the session, its cache is worked out again this often.
@@ -236,8 +237,9 @@ export function useDelayedSends({
   };
 }
 
-// The button beside the send button: picks when the draft is sent, before the cache lapses or at a set time. The
-// first two go with their usual number of minutes; held Shift, they ask for one.
+// The button beside the send button: picks when the draft is sent, before the cache lapses or a minute after the
+// five-hour quota is reset. Held Shift, the first asks how many minutes before, the second how many minutes from now,
+// starting with those until that minute after the reset. With no reset known, the second always asks.
 export function DelayedSendButton({
   drafts,
   sessionId,
@@ -296,7 +298,8 @@ export function DelayedSendButton({
     setMenu(null);
     if (shift.current) setAsking(what);
     else if (what === 'cache') choose({ mode: 'cache', before });
-    else choose({ mode: 'after', after: USUAL_AFTER });
+    else if (reset) choose({ mode: 'reset', at: reset });
+    else setAsking('after');
   };
   return (
     <>
@@ -330,25 +333,13 @@ export function DelayedSendButton({
               run: () => pick('cache'),
             },
             {
-              id: 'after',
-              label: t('custom:delayed.afterOption', {
-                minutes: USUAL_AFTER,
-                time: clock(t, now + USUAL_AFTER * MINUTE),
-              }),
-              hint: t('custom:delayed.shiftHint'),
-              run: () => pick('after'),
-            },
-            {
               id: 'reset',
               label: reset
                 ? t('custom:delayed.resetOption', { time: clock(t, reset) })
                 : t('custom:delayed.resetPlain'),
               detail: reset ? undefined : t('custom:delayed.resetUnknown'),
-              disabled: !reset,
-              run: () => {
-                setMenu(null);
-                if (reset) choose({ mode: 'reset', at: reset });
-              },
+              hint: reset ? t('custom:delayed.shiftAfter') : undefined,
+              run: () => pick('after'),
             },
           ]}
           onClose={() => setMenu(null)}
@@ -380,7 +371,7 @@ export function DelayedSendButton({
           label={t('custom:delayed.minutesLabel', { least: 1, most: MOST_MINUTES })}
           least={1}
           most={MOST_MINUTES}
-          start={USUAL_AFTER}
+          start={reset ? Math.ceil((reset - now) / MINUTE) : USUAL_AFTER}
           at={(minutes) =>
             t('custom:delayed.afterAt', { time: clock(t, Date.now() + minutes * MINUTE) })
           }
