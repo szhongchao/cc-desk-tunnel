@@ -15,15 +15,6 @@ import ContextMeter from './ContextMeter.tsx';
 import { dollars } from './UsagePanel.tsx';
 import { IconButton } from './ui.tsx';
 import { modelDetail, modelName } from './modelNames.ts';
-// [custom] 默认模型和默认推理强度的具体值
-import CustomDefaultLabel from './CustomDefaultLabel.tsx';
-import {
-  defaultEffort,
-  defaultLabel,
-  defaultModelName,
-  lastModelName,
-  withName,
-} from './CustomDefaultModel.ts';
 import { hourResetSuffix } from './CustomQuotaReset.ts'; // [custom] 5 小时额度后显示重置时间
 
 const effortName = (t: T, effort: Effort) => t(`session:effort.${effort}`);
@@ -92,21 +83,7 @@ export default function ComposerControls({
   const levels = chosen?.supportedEffortLevels ?? [];
   const actual = nativeSession?.effort;
   const shownEffort = preview ?? effort ?? actual;
-  // [custom] 默认模型和默认推理强度的具体值
-  const defaultName = defaultModelName(capabilities?.models);
-  const unsetEffort = effort ? undefined : defaultEffort(chosen, nativeSession);
-  const unsetName = unsetEffort && effortName(t, unsetEffort);
-  const label =
-    chosen?.value === 'default'
-      ? defaultLabel(
-          chosen.displayName,
-          lastModelName(capabilities?.models, nativeSession),
-          unsetName,
-          !!effort,
-        )
-      : chosen
-        ? modelName(chosen)
-        : (model ?? t('session:model.default'));
+  const label = chosen ? modelName(chosen) : (model ?? t('session:model.default'));
   async function saveEffort() {
     dragging.current = false;
     if (!commitPending.current || disabled) return;
@@ -183,8 +160,6 @@ export default function ComposerControls({
         <button
           type="button"
           className="model-trigger"
-          // [custom] 默认模型的名称更长
-          style={chosen?.value === 'default' ? { maxWidth: 'min(320px, 46vw)' } : undefined}
           disabled={disabled}
           aria-label={t('session:model.label')}
           aria-expanded={open}
@@ -193,22 +168,14 @@ export default function ComposerControls({
             setChoosing(false);
           }}
         >
-          {/* [custom] 放不下时用短写 */}
-          {chosen?.value === 'default' ? (
-            <CustomDefaultLabel label={label} />
-          ) : (
-            <span>{label}</span>
-          )}
-          {/* [custom] 默认推理强度已写在名称里 */}
-          {(effort || chosen?.value !== 'default' || !label.endsWith(')')) && (
-            <small>
-              {effort
-                ? effortName(t, effort)
-                : actual
-                  ? effortName(t, actual)
-                  : t('session:effort.default')}
-            </small>
-          )}
+          <span>{label}</span>
+          <small>
+            {effort
+              ? effortName(t, effort)
+              : actual
+                ? effortName(t, actual)
+                : t('session:effort.default')}
+          </small>
           <ChevronDown />
         </button>
         {open && (
@@ -220,12 +187,7 @@ export default function ComposerControls({
             <div className="effort-view" hidden={choosing}>
               <div className="effort-heading">
                 <strong>
-                  {/* [custom] 默认推理强度的具体值 */}
-                  {!preview && unsetName
-                    ? withName(t('session:effort.default'), unsetName)
-                    : shownEffort
-                      ? effortName(t, shownEffort)
-                      : t('session:effort.default')}
+                  {shownEffort ? effortName(t, shownEffort) : t('session:effort.default')}
                 </strong>
                 <IconButton
                   title={t('session:effort.reset')}
@@ -341,7 +303,7 @@ export default function ComposerControls({
                       setOpen(false);
                     }}
                   >
-                    <span>{withName(t('session:model.default'), defaultName) /* [custom] */}</span>
+                    <span>{t('session:model.default')}</span>
                     {model === null && <Check />}
                   </button>
                   {capabilities?.models
