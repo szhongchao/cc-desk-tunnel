@@ -1,0 +1,93 @@
+# 改动清单与移植
+
+从 `CLAUDE.md` 拆出。增加、修改或撤回定制功能时更新，移植到上游新版本时逐项核对。
+
+## 当前基线
+
+上游正式版标签 `v0.3.33`（提交 `9d809f6`，协议 38）。以前基线上的同样改动留在本地分支 `custom/main-v0.3.32`（协议 38）、`custom/main-v0.3.30`（协议 36）作对照。
+
+**基线选上游的正式版标签（`vX.Y.Z`），不选 main 上的任意提交。** 客户端与服务端能否连接，比的是 `packages/protocol/src/index.ts` 的 `PROTOCOL_VERSION`，不是版本号。上游 main 上未发布的提交可能已把协议加一而版本号没变，这样打出的客户端连官方同版本的服务端，会报“客户端与服务端（X.Y.Z）的版本不一致”。一定要用 main 上的提交时，服务端也必须用同一份代码本地构建。查服务端的协议：容器里 `/data/program/<版本>/packages/protocol/src/index.ts`，或镜像的 `/app/packages/protocol/src/index.ts`。
+
+## 移植到上游新版本
+
+```bash
+git fetch origin --tags
+git switch main && git merge --ff-only origin/main      # main 跟到上游最新（只作参考）
+git branch custom/main-v<旧版本> custom/main            # 旧分支留作对照
+git rebase --onto v<新版本> v<旧版本> custom/main       # 或逐个 cherry-pick [custom] 提交
+```
+
+冲突处优先采用上游的新写法，再把我的逻辑补进去。解决后按下面的清单逐项核对，跑完 `CLAUDE.md` 里的检查，再按 `docs/custom/packaging.md` 打包，并更新上面的基线。
+
+## 发送前确认
+
+会话没开 ccdt 终端时，发送前弹“将在桌面客户端中执行”（取消 / 确认 / 静默十分钟（确认））。
+
+- 新增文件：`apps/desktop/src/CustomDesktopRunConfirm.tsx`
+- 挂接点：`App.tsx` 的 `send()` 开头一处 `desktopRunConfirm.confirm()`，渲染处 `{desktopRunConfirm.dialog}`
+- 静默对本窗口的所有会话生效，存 localStorage `ccdt.custom.desktopRunQuietUntil`
+- 上游界面测试 `slash-commands.spec.ts`、`request-interruption.spec.ts` 顶部各加了一段 `[custom]` beforeEach，预先静默
+- 测试：`apps/desktop/test/custom-send.spec.ts`（与延迟发送共用）
+
+## 延迟发送
+
+把输入框里的消息留到指定时间自动发送。
+
+- 新增文件：`apps/desktop/src/CustomDelayedSend.tsx`
+- 挂接点：
+  - `App.tsx`：`useSchedules` 之后的 `useDelayedSends` / `scheduleDelayed` 一段（含 `gaveUpNotice`、`hourResetAt(quota)`）、`DelayedSendBar` 渲染、给 `<Composer>` 的 `tools` 属性。草稿在 `drafts.ts` 的 `DraftStore` 里，按钮自己订阅，`App.tsx` 用 `drafts.get()` 取
+  - `Composer.tsx`：新增可选属性 `tools`，渲染在停止 / 发送按钮前
+- 测试：`apps/desktop/test/custom-send.spec.ts`
+
+菜单三项：
+
+| 菜单项 | 按住 Shift 点 |
+| --- | --- |
+| 缓存失效前10分钟（HH:MM）发送（重复） | 弹窗改“缓存失效前多少分钟”，3 分钟起 |
+| 缓存失效前10分钟（HH:MM）发送 | 同上 |
+| 5小时额度重置后1分钟（HH:MM）发送 | 弹窗填“从现在起多少分钟后发送”，1～1440，默认填到额度重置后 1 分钟；不知道重置时间时直接点也弹此窗，默认 50 |
+
+按缓存发送的两项：
+
+- 缓存起点是会话最新一次模型请求的开始，即会话事件里最后一个“之后有模型回复”的 `tool.result` 或用户消息的时间。
+- 缓存被刷新时，发送时间随之后延：一轮进行中每次请求都后延，另外每分钟重新计算一次。正在看的会话按事件精确后延，其他会话按“一轮结束时刻 + 缓存时长”估算。
+- 手里的事件里没有缓存时长时（长的一轮占满了客户端拿到的那一页），按 1 小时算，不额外请求服务端。
+- 缓存失效前 2 分钟仍未发出，则放弃并放回输入框。
+
+重复项：
+
+- 发出后不移除，按“发出时刻 + 缓存时长”算下一次；发出后 1 分钟内不检测。
+- 直到用户停止、发送被拒，或缓存失效前 2 分钟仍未发出才结束。会话正在跑一轮时不放弃，等这一轮结束后延。
+- 待发条显示“本轮已发送 N 次”，从设定时起算，随待发消息保存，停止后清除。
+
+额度重置项：
+
+- 时间取账号额度里 `five_hour` 的 `resetsAt`。它和自定义分钟数都是固定时刻，不随缓存后延。
+- 到点时会话忙或未连接，最多再等 10 分钟（同定时任务），之后放回输入框。
+
+共同规则：
+
+- 只在窗口开着且已连接时发送；待发消息存 localStorage `ccdt.custom.delayedSends`。
+- 会话忙、未连接时重试；服务端拒绝发送时不重试，立即放回输入框并通知（同定时任务）。
+
+## 额度按钮显示重置时间
+
+输入框旁的额度按钮在“5 小时 N%”后显示该窗口的重置时间，本地时间，格式 ` T15:20`，不加日期。按钮的悬停提示不变。
+
+- 新增文件：`apps/desktop/src/CustomQuotaReset.ts`、`apps/desktop/test-main/custom-quota-reset.test.mjs`
+- 挂接点：`ComposerControls.tsx` 一个 import，按钮文字的 `quota.map` 追加 `hourResetSuffix(...)`
+- 上游界面测试 `live-status.spec.ts` 的期望文字改为正则（`[custom]` 注释）
+
+## 定制功能的文案
+
+- 新增文件：`packages/i18n/src/locales/{zh-CN,en}/custom.json`
+- 挂接点：`packages/i18n/src/catalogs.ts` 登记 `custom` 命名空间（均有 `[custom]` 注释）；`resources.d.ts` 由 `node scripts/i18n-types.mjs` 生成
+
+## GitHub 自动打包
+
+- 新增文件：`.github/workflows/custom-package.yml`，没有改上游文件
+- 步骤照上游 `package.yml`，移植时对照上游该文件有没有改动
+
+## 撤回的功能
+
+- 模型按钮显示默认模型和默认推理强度的具体值（`a33d4c7`，由 `abaaf91` 撤回）：服务端运行 Claude Code 时，init 消息不带推理强度（2.1.354 实测），客户端拿不到，要做得改服务端。
