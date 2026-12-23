@@ -1217,6 +1217,7 @@ export type Resources = {
       repeatDetail: '每次发出 1 分钟后开始下一轮，直到停止';
       repeatTitle: '每次缓存失效前多少分钟发送（重复）';
       scheduledRepeat: '重复发送：下一次 {{time}}（缓存 {{expires}} 失效前 {{minutes}} 分钟）；到 {{giveUp}} 仍未发出则停止重复。';
+      repeatCount_other: '本轮已发送 {{count}} 次';
       stopRepeat: '停止重复并放回输入框';
     };
   };
@@ -6450,6 +6451,7 @@ export type Messages = {
   'custom:delayed.repeatDetail': Record<string, never>;
   'custom:delayed.repeatTitle': Record<string, never>;
   'custom:delayed.scheduledRepeat': { time: Value; expires: Value; minutes: Value; giveUp: Value };
+  'custom:delayed.repeatCount': { count: number };
   'custom:delayed.stopRepeat': Record<string, never>;
   'desktop:dialog.addProject': Record<string, never>;
   'desktop:dialog.addFiles': Record<string, never>;

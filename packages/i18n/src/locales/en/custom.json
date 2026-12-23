@@ -45,6 +45,8 @@
     "repeatDetail": "The next round starts 1 minute after each send, until you stop it",
     "repeatTitle": "Send how many minutes before every lapse of the cache (repeating)",
     "scheduledRepeat": "Repeating: next at {{time}} ({{minutes}} min before the cache lapses at {{expires}}); stops if still unsent at {{giveUp}}.",
+    "repeatCount_one": "Sent {{count}} time since it was set",
+    "repeatCount_other": "Sent {{count}} times since it was set",
     "stopRepeat": "Stop repeating and put it back in the box"
   }
 }

@@ -496,8 +496,10 @@ test('a repeating message goes before every lapse of the cache until it is stopp
   await cacheItem(page, true).click();
   const bar = page.locator('.delayed-send-bar');
   await expect(bar).toContainText('重复发送');
+  await expect(bar).toContainText('本轮已发送 0 次');
   await page.clock.fastForward('20:10');
   await expect.poll(() => sends(sent, 'terminal.send').length).toBe(1);
+  await expect(bar).toContainText('本轮已发送 1 次');
   // It stays, set for 10 minutes before the hour its own send gave the cache: neither at once nor after its rest.
   await expect(bar).toContainText('重复发送');
   await page.clock.fastForward('01:30');
@@ -507,6 +509,7 @@ test('a repeating message goes before every lapse of the cache until it is stopp
   await expect.poll(() => sends(sent, 'terminal.send').length).toBe(2);
   expect(sends(sent, 'terminal.send')[1].text).toBe('保持缓存');
   await expect(bar).toContainText('重复发送');
+  await expect(bar).toContainText('本轮已发送 2 次');
   await bar.getByRole('button', { name: '停止重复并放回输入框' }).click();
   await expect(bar).toHaveCount(0);
   await expect(box(page)).toHaveText('保持缓存');

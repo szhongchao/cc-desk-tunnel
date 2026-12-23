@@ -16,6 +16,7 @@
 //
 // A message set before the cache lapses may repeat: once sent it stays, set as long before that send's own cache lapses,
 // until the user stops it or a send fails. It rests for a minute after each send, so that it never goes twice at once.
+// How many times it has gone since it was set is kept with it and shown above the message box.
 //
 // The window keeps the messages (localStorage), so they go on after a reload; they are sent only while this window
 // is open and connected.
@@ -64,6 +65,8 @@ export type DelayedSend = {
   // Sent before every lapse of the cache, not once; after a send nothing is done with it until `restUntil`.
   repeat?: boolean;
   restUntil?: number;
+  // How many times a repeating message has gone since it was set.
+  sentCount?: number;
 };
 // What the user picks in the menu.
 export type DelayedChoice =
@@ -204,7 +207,12 @@ export function useDelayedSends({
     const now = Date.now();
     change((all) => ({
       ...all,
-      [sessionId]: { ...item, expiresAt: now + item.ttl, restUntil: now + REST },
+      [sessionId]: {
+        ...item,
+        expiresAt: now + item.ttl,
+        restUntil: now + REST,
+        sentCount: (item.sentCount ?? 0) + 1,
+      },
     }));
   };
   const known = useRef(sessions);
@@ -530,6 +538,12 @@ export function DelayedSendBar({
                   minutes: item.before,
                   giveUp: clock(t, giveUpAt(item)),
                 })}
+        {item.repeat && (
+          <>
+            <br />
+            <small>{t('custom:delayed.repeatCount', { count: item.sentCount ?? 0 })}</small>
+          </>
+        )}
         {!due && !item.mode && (
           <>
             <br />
