@@ -183,6 +183,7 @@ Git 布局：
 - 把 `CLAUDE.md` 用 `git add -f` 纳入 `custom/main`。
 
 写代码时：
+- **涉及服务端的改动，先让我确认再动手**：凡是要改 `apps/server`、`packages/protocol`、`deploy`，或要更新服务端才能生效的功能，先说明为什么要改服务端、改哪些文件、有没有只改客户端的做法（及效果差别），等我同意后再写代码。能只改客户端就只改客户端。
 - **新功能尽量放新文件**（如 `apps/server/src/custom-*.ts`、`apps/desktop/src/Custom*.tsx`、`apps/desktop/electron/custom-*.mjs`），在上游文件里只加最少的挂接点（一个 import + 一处调用），挂接处加注释 `// [custom] <功能名>`，便于移植时 `git grep "\[custom\]"` 找全。
 - 文案放**独立的 i18n 命名空间**（如 `custom`），各语言新建 `custom.json`，只在 `packages/i18n/src/catalogs.ts` 加一行；不要往上游大文件（如 `help.json`、`settings.json`）里插内容，除非必须。
 - 协议新增事件放 `packages/protocol/src/custom.ts` 再从 `index.ts` 导出，避免改动上游 schema 的现有结构。
