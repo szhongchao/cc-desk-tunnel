@@ -19,6 +19,16 @@ git rebase --onto v<新版本> v<旧版本> custom/main       # 或逐个 cherry
 
 冲突处优先采用上游的新写法，再把我的逻辑补进去。解决后按下面的清单逐项核对，跑完 `CLAUDE.md` 里的检查，再按 `docs/custom/packaging.md` 打包，并更新上面的基线。
 
+## 发送前确认
+
+会话没开 ccdt 终端时，发送前弹“将在桌面客户端中执行”（取消 / 确认 / 静默十分钟（确认））。
+
+- 新增文件：`apps/desktop/src/CustomDesktopRunConfirm.tsx`
+- 挂接点：`App.tsx` 的 `send()` 开头一处 `desktopRunConfirm.confirm()`，渲染处 `{desktopRunConfirm.dialog}`
+- 静默对本窗口的所有会话生效，存 localStorage `ccdt.custom.desktopRunQuietUntil`
+- 上游界面测试 `slash-commands.spec.ts`、`request-interruption.spec.ts` 顶部各加了一段 `[custom]` beforeEach，预先静默
+- 测试：`apps/desktop/test/custom-send.spec.ts`
+
 ## 额度按钮显示重置时间
 
 输入框旁的额度按钮在“5 小时 N%”后显示该窗口的重置时间，本地时间，格式 ` T15:20`，不加日期。按钮的悬停提示不变。
@@ -26,6 +36,11 @@ git rebase --onto v<新版本> v<旧版本> custom/main       # 或逐个 cherry
 - 新增文件：`apps/desktop/src/CustomQuotaReset.ts`、`apps/desktop/test-main/custom-quota-reset.test.mjs`
 - 挂接点：`ComposerControls.tsx` 一个 import，按钮文字的 `quota.map` 追加 `hourResetSuffix(...)`
 - 上游界面测试 `live-status.spec.ts` 的期望文字改为正则（`[custom]` 注释）
+
+## 定制功能的文案
+
+- 新增文件：`packages/i18n/src/locales/{zh-CN,en}/custom.json`
+- 挂接点：`packages/i18n/src/catalogs.ts` 登记 `custom` 命名空间（均有 `[custom]` 注释）；`resources.d.ts` 由 `node scripts/i18n-types.mjs` 生成
 
 ## GitHub 自动打包
 

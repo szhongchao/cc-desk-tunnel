@@ -5,6 +5,13 @@ import { resolve } from 'node:path';
 import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
 import type { Session } from '@cc-desk-tunnel/protocol';
 
+// [custom] 未开 ccdt 终端时的“将在桌面客户端中执行”确认框：这里的发送不测它，预先静默
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() =>
+    localStorage.setItem('ccdt.custom.desktopRunQuietUntil', String(Date.now() + 86_400_000)),
+  );
+});
+
 // The commands Claude Code reported for the session, a skill of the user's among them.
 const commands = [
   { name: 'compact', description: 'Clear history but keep a summary', argumentHint: '' },
