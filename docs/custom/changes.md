@@ -27,7 +27,50 @@ git rebase --onto v<新版本> v<旧版本> custom/main       # 或逐个 cherry
 - 挂接点：`App.tsx` 的 `send()` 开头一处 `desktopRunConfirm.confirm()`，渲染处 `{desktopRunConfirm.dialog}`
 - 静默对本窗口的所有会话生效，存 localStorage `ccdt.custom.desktopRunQuietUntil`
 - 上游界面测试 `slash-commands.spec.ts`、`request-interruption.spec.ts` 顶部各加了一段 `[custom]` beforeEach，预先静默
+- 测试：`apps/desktop/test/custom-send.spec.ts`（与延迟发送共用）
+
+## 延迟发送
+
+把输入框里的消息留到指定时间自动发送。
+
+- 新增文件：`apps/desktop/src/CustomDelayedSend.tsx`
+- 挂接点：
+  - `App.tsx`：`useSchedules` 之后的 `useDelayedSends` / `scheduleDelayed` 一段（含 `gaveUpNotice`、`hourResetAt(quota)`）、`DelayedSendBar` 渲染、给 `<Composer>` 的 `tools` 属性。草稿在 `drafts.ts` 的 `DraftStore` 里，按钮自己订阅，`App.tsx` 用 `drafts.get()` 取
+  - `Composer.tsx`：新增可选属性 `tools`，渲染在停止 / 发送按钮前
 - 测试：`apps/desktop/test/custom-send.spec.ts`
+
+菜单三项：
+
+| 菜单项 | 按住 Shift 点 |
+| --- | --- |
+| 缓存失效前10分钟（HH:MM）发送（重复） | 弹窗改“缓存失效前多少分钟”，3 分钟起 |
+| 缓存失效前10分钟（HH:MM）发送 | 同上 |
+| 5小时额度重置后1分钟（HH:MM）发送 | 弹窗填“从现在起多少分钟后发送”，1～1440，默认填到额度重置后 1 分钟；不知道重置时间时直接点也弹此窗，默认 50 |
+
+按缓存发送的两项：
+
+- 缓存起点是会话最新一次模型请求的开始，即会话事件里最后一个“之后有模型回复”的 `tool.result` 或用户消息的时间。
+- 缓存被刷新时，发送时间随之后延：一轮进行中每次请求都后延，另外每分钟重新计算一次。正在看的会话按事件精确后延，其他会话按“一轮结束时刻 + 缓存时长”估算。
+- 手里的事件里没有缓存时长时（长的一轮占满了客户端拿到的那一页），按 1 小时算，不额外请求服务端。
+- 缓存失效前 2 分钟仍未发出，则放弃并放回输入框。
+
+- 前置条件：会话上下文不小于“设置 → 上下文与缓存 → 缓存过期前自动压缩”里的“上下文至少”（`minTokens`，服务端默认 100K；那里的自动压缩开关关着也按这个值）。不够时这两项不可选，并提示“当前会话上下文占比低于 X%（现为 Y%），暂不启动自动发送”，X = 该设置 ÷ 会话模型的窗口，不写死。到点发送前再判断一次（中途可能压缩过），不够则停止、放回输入框并通知（正在看这个会话时也进通知列表）。上下文大小取最近一次 `native.metrics`，随待发消息保存；没有读数时不拦。额度重置项和自定义分钟数不受此限制。
+
+重复项：
+
+- 发出后不移除，按“发出时刻 + 缓存时长”算下一次；发出后 1 分钟内不检测。
+- 直到用户停止、发送被拒，或缓存失效前 2 分钟仍未发出才结束。会话正在跑一轮时不放弃，等这一轮结束后延。
+- 待发条显示“本轮已发送 N 次”，从设定时起算，随待发消息保存，停止后清除。
+
+额度重置项：
+
+- 时间取账号额度里 `five_hour` 的 `resetsAt`。它和自定义分钟数都是固定时刻，不随缓存后延。
+- 到点时会话忙或未连接，最多再等 10 分钟（同定时任务），之后放回输入框。
+
+共同规则：
+
+- 只在窗口开着且已连接时发送；待发消息存 localStorage `ccdt.custom.delayedSends`。
+- 会话忙、未连接时重试；服务端拒绝发送时不重试，立即放回输入框并通知（同定时任务）。
 
 ## 额度按钮显示重置时间
 
