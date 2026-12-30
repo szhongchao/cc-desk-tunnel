@@ -98,6 +98,16 @@ git rebase --onto v<新版本> v<旧版本> custom/main       # 或逐个 cherry
 - 不经过它的：GitHub 上的更新检查、更新说明和安装包（仍跟随系统代理）、内置浏览器、在系统浏览器里打开的网页
 - 测试：`apps/desktop/test-main/custom-proxy.test.mjs`、`apps/desktop/test/custom-proxy.spec.ts`
 
+## 新会话默认 Opus 5.6、中等推理强度
+
+在客户端里新建会话（含普通会话、别的电脑上的项目、定时任务新建的会话）后，紧接着发一次 `session.configure`。没设上时会话照常可用，只提示。
+
+- 新增文件：`apps/desktop/src/CustomNewSession.ts`，模型和强度是其中的两个常量
+- 挂接点：`App.tsx` 的 `setUpFailed` 和四处 `setUpNewSession()`（`createSession`、`createElsewhere`、`newSession` 的浏览器分支、定时任务）
+- 模型优先用账号模型列表里 `resolvedModel` 为 `claude-opus-5-6` 的那一项（现为 `opus`），没有列表时用完整 ID；不用 `default` 项，否则模型按钮显示成“Default”
+- 定时任务自己指定的模型和强度优先；ccdt 新建的会话、分叉的会话不受影响
+- 测试：`apps/desktop/test-main/custom-new-session.test.mjs`、`apps/desktop/test/custom-new-session.spec.ts`
+
 ## 定制功能的文案
 
 - 新增文件：`packages/i18n/src/locales/{zh-CN,en}/custom.json`

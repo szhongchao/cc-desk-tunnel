@@ -138,6 +138,7 @@ import Sidebar from './Sidebar.tsx';
 import TitleBar from './TitleBar.tsx';
 import type { BarMenu } from './TitleBar.tsx';
 import IdleReminder from './IdleReminder.tsx';
+import { setUpNewSession } from './CustomNewSession.ts'; // [custom] 新会话默认 Opus 5.6、中等推理强度
 // [custom] 未开 ccdt 终端时发送前确认；延迟发送
 import { useDesktopRunConfirm } from './CustomDesktopRunConfirm.tsx';
 import {
@@ -1452,6 +1453,13 @@ export function App({
       ),
     );
   }
+  // [custom] 新会话默认 Opus 5.6、中等推理强度（CustomNewSession.ts）：没设上时会话照常可用，只提示
+  const setUpFailed = (error: unknown) =>
+    setError(
+      t('custom:newSession.failed', {
+        error: error instanceof Error ? error.message : t('common:failed'),
+      }),
+    );
   // In a folder of this computer, which becomes a project unless the session is a plain one.
   async function createSession(projectPath: string, plain = false) {
     const response = await client.request({
@@ -1461,6 +1469,7 @@ export function App({
       projectPath,
       ...(plain ? { plain } : {}),
     });
+    await setUpNewSession(client, response.sessionId, setUpFailed); // [custom]
     if (response.sessionId) show(response.sessionId);
     return response.sessionId;
   }
@@ -1479,6 +1488,7 @@ export function App({
         projectPath,
         deviceId,
       });
+      await setUpNewSession(client, response.sessionId, setUpFailed); // [custom]
       if (response.sessionId) show(response.sessionId);
     });
   }
@@ -1503,6 +1513,7 @@ export function App({
           autoTitle: true,
         });
         made = response.sessionId;
+        await setUpNewSession(client, made, setUpFailed); // [custom]
         if (made) show(made);
       });
       return made;
@@ -1642,6 +1653,7 @@ export function App({
           title: task.name,
           projectPath: task.target.projectPath,
         });
+        await setUpNewSession(client, created.sessionId, setUpFailed); // [custom]
         session = client.state.sessions.find((item) => item.id === created.sessionId);
         if (!session) throw new Error(t('session:schedule.createFailed'));
         // Creating a session moved the live stream to it; the session being read takes it back.

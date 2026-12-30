@@ -1258,6 +1258,9 @@ export type Resources = {
       loginRefused: '代理 {{proxy}} 拒绝了登录。\n请检查“设置 → 连接”里的代理用户名和密码。';
       via: '\n本次连接经设置里的代理 {{proxy}} 发出，请一并确认代理可用。';
     };
+    newSession: {
+      failed: '会话已创建，但没能设为 Opus 5.6、中等推理强度：{{error}}';
+    };
   };
   desktop: {
     dialog: {
@@ -6527,6 +6530,7 @@ export type Messages = {
   'custom:proxy.refused': { proxy: Value; target: Value; reason: Value };
   'custom:proxy.loginRefused': { proxy: Value };
   'custom:proxy.via': { proxy: Value };
+  'custom:newSession.failed': { error: Value };
   'desktop:dialog.addProject': Record<string, never>;
   'desktop:dialog.addFiles': Record<string, never>;
   'desktop:dialog.export': Record<string, never>;
