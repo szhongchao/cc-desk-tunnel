@@ -219,7 +219,13 @@ test('the SDK chip opens ccdt here or on the session’s computer, and a request
   await page.keyboard.press('Escape');
   online(true);
 
-  // A session of this computer has nowhere else to open.
+  // A session of this computer has nowhere else to open: its menus show the item, not to be chosen.
+  await page.locator('.session-row').filter({ hasText: '本机的会话' }).click({ button: 'right' });
+  await expect(item('远程 ccdt 打开')).toBeDisabled();
+  await expect(item('远程 ccdt 打开')).toContainText('会话就在这台电脑上');
+  await expect(item('用 ccdt 打开')).toBeEnabled();
+  await page.screenshot({ path: resolve(folder, '04-本机会话菜单.png') });
+  await page.keyboard.press('Escape');
   await page.getByText('本机的会话').first().click();
   await chip.click();
   await expect(item('远程 ccdt 打开')).toBeDisabled();

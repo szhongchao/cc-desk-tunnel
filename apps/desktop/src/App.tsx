@@ -2023,15 +2023,11 @@ export function App({
                 void openInCcdt(session);
               },
             },
-            // [custom] 远程 ccdt 打开
-            ...(onThis(session)
-              ? []
-              : [
-                  remoteCcdt.item(
-                    session,
-                    !idle || (!!session.activeRun && session.activeRun.surface !== 'terminal'),
-                  ),
-                ]),
+            // [custom] 远程 ccdt 打开；本机的会话也列出，置灰并说明原因
+            remoteCcdt.item(
+              session,
+              !idle || (!!session.activeRun && session.activeRun.surface !== 'terminal'),
+            ),
           ]
         : []),
       ...(nativeMode
