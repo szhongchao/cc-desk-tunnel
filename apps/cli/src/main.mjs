@@ -10,7 +10,7 @@ import {
 } from '@cc-desk-tunnel/protocol';
 import { upgradeService } from '../../desktop/electron/service-upgrade.mjs';
 import { Config, hostOf, sameService, serviceKey } from './config.mjs';
-import { Service, proxyFor } from './connection.mjs';
+import { Service, serviceProxy } from './connection.mjs'; // [custom] serviceProxy
 import { readKeys } from './keys.mjs';
 import { pad, pick } from './picker.mjs';
 import { choices, entries, parse, readRemote, save, shown } from './settings.mjs';
@@ -403,7 +403,7 @@ async function upgrade(config, values) {
           force,
         },
         {
-          resolveProxy: async (address) => proxyFor(address),
+          resolveProxy: serviceProxy,
           confirm: async (latest) => {
             if (values.yes || force) return true;
             if (!process.stdin.isTTY) throw new Error(t('cli:upgrade.confirmFirst'));

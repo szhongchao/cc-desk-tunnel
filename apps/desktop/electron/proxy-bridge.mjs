@@ -31,6 +31,7 @@ import { startWindowsSsh } from './windows-ssh.mjs';
 import { startPosixSsh } from './posix-ssh.mjs';
 import { openCarrier } from './tunnel-carrier.mjs';
 import { httpProxy, openSocket } from './system-proxy.mjs';
+import { openCustomProxy } from './custom-proxy.cjs'; // [custom] 连接服务端的代理设置
 import { channelFailure, controlFailure, passing } from './connect-errors.mjs';
 import { cancelled } from './release-download.mjs';
 import { failure, phrase } from './failure.cjs';
@@ -78,10 +79,13 @@ export function connectionWaits(values) {
 // `route`, when given, is told the proxy that was used, for the words of a failure.
 export async function connectService(address, config, resolveProxy, route) {
   const port = Number(address.port || 443);
-  const proxy = httpProxy(await resolveProxy?.(`https://${address.hostname}:${port}`));
+  // [custom] 连接服务端的代理设置：设置了代理时 resolveProxy 给出的是它本身，不是系统代理的 PAC 文本
+  const answer = await resolveProxy?.(`https://${address.hostname}:${port}`);
+  const proxy = answer?.custom ? answer : httpProxy(answer);
   if (route) route.proxy = proxy;
   const connectMs = connectionWaits(config.waits).connect;
-  const socket = await openSocket(proxy, address.hostname, port, connectMs);
+  const open = proxy?.custom ? openCustomProxy : openSocket; // [custom]
+  const socket = await open(proxy, address.hostname, port, connectMs);
   // Lets the system notice a path that has gone, where something on the way would otherwise drop a quiet
   // connection without a word.
   socket.setKeepAlive(true, 30000);
@@ -368,7 +372,9 @@ export async function openProxyBridge(
         return;
       }
       verified = true;
-      log(`Reached ${target}${route.proxy ? ' through the system proxy' : ''}.`);
+      log(
+        `Reached ${target}${route.proxy?.custom ? ' through the proxy of the settings' : route.proxy ? ' through the system proxy' : ''}.`, // [custom]
+      );
       for (const message of queue) remote.send(message);
       queue.length = 0;
       alive();

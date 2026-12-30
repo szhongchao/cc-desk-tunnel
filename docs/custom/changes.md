@@ -81,6 +81,23 @@ git rebase --onto v<新版本> v<旧版本> custom/main       # 或逐个 cherry
 - 挂接点：`ComposerControls.tsx` 一个 import，按钮文字的 `quota.map` 追加 `hourResetSuffix(...)`
 - 上游界面测试 `live-status.spec.ts` 的期望文字改为正则（`[custom]` 注释）
 
+## 连接服务端的代理设置
+
+“设置 → 连接 → 连接代理”里填 HTTP 或 SOCKS5 代理（地址、端口、可选的用户名和密码），本机到服务端主机的所有连接都经过它：控制连接、执行通道、文件面板、安装包下载、服务端升级。登录窗口的“本机设置”里也能填。只改了客户端。
+
+- 新增文件：`apps/desktop/electron/custom-proxy.cjs`（存取、HTTP CONNECT / SOCKS5、IPC）、`apps/desktop/src/CustomProxySettings.tsx`
+- 挂接点：
+  - `electron/proxy-bridge.mjs`：`connectService` 里 `resolveProxy` 给出 `custom` 对象时改用 `openCustomProxy`；“Reached …”日志
+  - `electron/main.cjs`：三处 `resolveProxy` 改为 `serviceProxy`，注册 IPC。上游新增到服务端的连接时，也要用它
+  - `electron/connect-errors.mjs`：`controlFailure` 直接采用 `custom:` 开头的说明，`via` 区分系统代理和设置里的代理
+  - `electron/preload.cjs`、`src/desktop.d.ts`：`customProxy`；`src/SettingsPage.tsx`：连接页渲染一处
+  - `apps/cli/src/connection.mjs`、`main.mjs`：ccdt 用同一设置，先于 `https_proxy` 等环境变量
+- 开启后不跟随系统代理，代理不可用或设置文件读不出来时连接失败，不改为直连；服务地址是本机回环时不走代理。关闭时行为同上游
+- 存在桌面客户端目录的 `custom-proxy.json`，本机所有连接共用。密码是明文（ccdt 读不了 safeStorage 加密的内容），不传给渲染页
+- 保存后新连接生效；“立即重连”按连接中断处理，服务端保留正在运行的会话，但本机正在执行的命令会中断
+- 不经过它的：GitHub 上的更新检查、更新说明和安装包（仍跟随系统代理）、内置浏览器、在系统浏览器里打开的网页
+- 测试：`apps/desktop/test-main/custom-proxy.test.mjs`、`apps/desktop/test/custom-proxy.spec.ts`
+
 ## 定制功能的文案
 
 - 新增文件：`packages/i18n/src/locales/{zh-CN,en}/custom.json`

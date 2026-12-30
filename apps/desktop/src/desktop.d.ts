@@ -155,6 +155,18 @@ declare global {
       loadSchedules: (initial: string) => Promise<{ path: string; text: string }>;
       saveSchedules: (text: string) => Promise<void>;
       onSchedulesChanged: (callback: (text: string) => void) => () => void;
+      // [custom] The proxy to the service (CustomProxySettings.tsx). `test` gives the milliseconds it took.
+      customProxy?: {
+        load: () => Promise<import('./CustomProxySettings.tsx').CustomProxy>;
+        save: (
+          values: import('./CustomProxySettings.tsx').CustomProxyInput,
+        ) => Promise<import('./CustomProxySettings.tsx').CustomProxy>;
+        test: (
+          values: import('./CustomProxySettings.tsx').CustomProxyInput,
+          url: string,
+        ) => Promise<number>;
+        reconnect: () => Promise<void>;
+      };
       // The user's forwards to a service, kept on this computer for this client and ccdt (ForwardSettings.tsx);
       // a forward without an ID is given one. `onChanged` hears of changes made here or by ccdt.
       forwards: {

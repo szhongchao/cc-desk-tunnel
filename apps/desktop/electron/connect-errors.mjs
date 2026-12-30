@@ -37,7 +37,13 @@ export function controlFailure(error, target, proxy) {
   const code = String(error?.code ?? '');
   const text = String(error?.message ?? '');
   const host = target.replace(/:\d+$/, '');
-  const via = proxy ? phrase('desktop:connect.via', { proxy: `${proxy.host}:${proxy.port}` }) : '';
+  // [custom] 连接服务端的代理设置：代理自身的失败有自己的说明
+  if (error?.phrase?.key.startsWith('custom:')) return error.phrase;
+  const via = proxy
+    ? phrase(proxy.custom ? 'custom:proxy.via' : 'desktop:connect.via', {
+        proxy: `${proxy.host}:${proxy.port}`,
+      })
+    : '';
   const failed = (name, values = {}) =>
     lines(
       phrase(`desktop:connect.${name}.what`, { target, host, ...values }),

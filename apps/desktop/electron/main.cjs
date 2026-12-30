@@ -62,6 +62,7 @@ async function closeBgManager() {
   await manager?.close();
 }
 const connections = require('./connections.cjs');
+const customProxy = require('./custom-proxy.cjs'); // [custom] 连接服务端的代理设置
 // See file-links.cjs: the address that pictures on this computer reach the page by.
 protocol.registerSchemesAsPrivileged([
   { scheme: 'local-image', privileges: { standard: true, secure: true } },
@@ -201,6 +202,12 @@ function handle(channel, listener) {
     }
   });
 }
+
+// [custom] 连接服务端的代理设置（custom-proxy.cjs）：到服务端的连接都用它，没开时照旧跟随系统代理
+const serviceProxy = customProxy.throughCustomProxy(base, (url) =>
+  session.defaultSession.resolveProxy(url),
+);
+customProxy.registerCustomProxy({ handle, base, reconnect: () => bridge?.close(true) });
 
 handle('project:choose', async (event) => {
   const window = BrowserWindow.fromWebContents(event.sender);
@@ -838,7 +845,7 @@ handle('proxy:connect', async (event, config) => {
       environment: { CC_DESK_TUNNEL_SCHEDULES: schedulesPath() },
       log,
       // The system's proxy settings (manual, script or automatic detection) as Chromium reads them.
-      resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+      resolveProxy: serviceProxy,
       // The user's forwards for this service, while forwarding is on (see forward-rules.mjs).
       forwards: () => rules.offeredFor(base, config.url),
       // Local MCP hub owned by the desktop process (borrowed by each bridge so reconnects keep upstreams alive).
@@ -901,7 +908,7 @@ handle('service:upgrade', async (event, config) => {
   return upgradeService(
     { ...config, token: config?.token || attemptToken },
     {
-      resolveProxy: (url) => session.defaultSession.resolveProxy(url),
+      resolveProxy: serviceProxy,
       onUpdate: (update) => {
         if (!event.sender.isDestroyed()) event.sender.send('service:upgrade-progress', update);
       },
@@ -1560,7 +1567,7 @@ handle('service:probe', async (_event, config) => {
   );
   return probeService(
     { ...config, token: config?.token || attemptToken },
-    { resolveProxy: (url) => session.defaultSession.resolveProxy(url) },
+    { resolveProxy: serviceProxy },
   );
 });
 async function closeBridge() {

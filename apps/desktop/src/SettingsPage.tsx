@@ -50,6 +50,7 @@ import { useShared } from './shared.ts';
 import type { Account } from './shared.ts';
 import ShellSettings from './ShellSettings.tsx';
 import ForwardSettings from './ForwardSettings.tsx';
+import CustomProxySettings from './CustomProxySettings.tsx'; // [custom] 连接服务端的代理设置
 import McpSettings, { DeviceMcpSettings } from './McpSettings.tsx';
 import BrowserSettings from './BrowserSettings.tsx';
 import { hasBrowser } from './browser.ts';
@@ -744,6 +745,7 @@ function ConnectionSettings({
         </Row>
       </div>
       <Connections />
+      <CustomProxySettings url={form.url} /> {/* [custom] */}
       <SettingsHeading help="execution#waits">{t('settings:wait.heading')}</SettingsHeading>
       <div className="card">
         {waitFields(t).map(({ step, title, detail }) => (

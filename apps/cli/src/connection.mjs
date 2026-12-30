@@ -6,6 +6,8 @@ import { PROTOCOL_VERSION } from '@cc-desk-tunnel/protocol';
 // The desktop client's connection: the same certificate checks, execution channel and SSH server for Claude's
 // commands. It relays a local WebSocket to the service, as it does for the desktop page.
 import { openProxyBridge } from '../../desktop/electron/proxy-bridge.mjs';
+import { throughCustomProxy } from '../../desktop/electron/custom-proxy.cjs'; // [custom] 连接服务端的代理设置
+import { directories } from './config.mjs'; // [custom]
 import { components } from './runtime.mjs';
 import { t, wordsOf } from './i18n.mjs';
 
@@ -37,6 +39,9 @@ export function proxyFor(url, env = process.env) {
   }
 }
 
+// [custom] 桌面客户端里设置的代理也用于 ccdt，并先于环境变量
+export const serviceProxy = throughCustomProxy(directories().desktop, async (url) => proxyFor(url));
+
 // One signed-in connection to the service, as this computer. `closed` resolves when it ends, whichever side ended
 // it; `lost` tells a fault on the way from an end asked for.
 export class Service extends EventEmitter {
@@ -67,7 +72,7 @@ export class Service extends EventEmitter {
         ...(forwards ? { forwards } : {}),
         ...(mcp ? { mcp } : {}),
         ...(bg ? { bg } : {}),
-        resolveProxy: async (target) => proxyFor(target),
+        resolveProxy: serviceProxy,
       },
       () => service.end(true),
     );

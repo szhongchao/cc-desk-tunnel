@@ -97,6 +97,13 @@ contextBridge.exposeInMainWorld('desktop', {
     ipcRenderer.on('schedules:changed', listener);
     return () => ipcRenderer.removeListener('schedules:changed', listener);
   },
+  // [custom] 连接服务端的代理设置
+  customProxy: {
+    load: () => invoke('custom-proxy:load'),
+    save: (values) => invoke('custom-proxy:save', values),
+    test: (values, url) => invoke('custom-proxy:test', values, url),
+    reconnect: () => invoke('custom-proxy:reconnect'),
+  },
   forwards: {
     load: (url) => invoke('forwards:load', url),
     enable: (on) => invoke('forwards:enable', on),
