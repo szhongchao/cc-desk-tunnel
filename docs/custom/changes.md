@@ -122,11 +122,12 @@ git rebase --onto v<新版本> v<旧版本> custom/main       # 或逐个 cherry
 
 在一台电脑上，让会话所在的那台电脑弹出 ccdt 终端并打开这个会话。只改了客户端，两台电脑都要装带此功能的客户端，会话所在电脑的客户端要开着并连着同一个服务端（只跑 `ccdt online` 的不行）。
 
-- 入口：输入框上方的“SDK”标识点开后有“用 ccdt 打开”“远程 ccdt 打开”两项；别的电脑上的会话，会话菜单里也有“远程 ccdt 打开”。会话就在本机、在服务端或那台电脑离线时不可选，并说明原因
+- 入口：输入框上方的“SDK”标识点开后有“用 ccdt 打开”“远程 ccdt 打开”两项；终端开着时点“CLI”标识，“接着聊”下面也有“远程 ccdt 打开”，服务端把同一个终端转到会话所在的电脑，原来的窗口让出，正在做的不中断；别的电脑上的会话，会话菜单里也有“远程 ccdt 打开”。会话就在本机、在服务端或那台电脑离线时不可选，并说明原因
 - 新增文件：`apps/desktop/electron/custom-remote-ccdt.cjs`、`apps/desktop/src/CustomRemoteCcdt.tsx`
 - 挂接点：
   - `electron/main.cjs`：`registerRemoteCcdt`（用文件面板的 `panel()`）；`preload.cjs`、`desktop.d.ts` 的 `remoteCcdt`
   - `App.tsx`：`useRemoteCcdt`，会话菜单一项，`<Composer>` 的 `terminalControl` 在没有终端时给出 `SdkChip`（`Composer.tsx` 没改，浏览器入口仍是它自带的“SDK”标识）
+  - `TerminalControl.tsx`：可选属性 `more`，追加到“CLI”菜单
 - 做法：经文件面板的 SFTP 在对方用户目录的 `.cc-desk-tunnel-custom/remote-ccdt` 里写请求文件，只含会话 ID，不含凭据；对方客户端每秒看一次该目录，由连着这个会话所在服务端的那个以独占创建 `.taken` 文件的方式领取（Windows 上两个进程同时改名可能都成功），用自己的登录信息走原有的 `ccdt:open`，再写回结果
 - 10 秒没有客户端领取就撤回请求并提示；没能撤回的请求，对方 30 秒后不再打开；领取后最多等到 150 秒
 - 依赖上游的：`files.mjs` 的 `home / mkdir / list / read / rename / remove / transfer`，`ccdt.mjs` 的 `openSession` 返回值

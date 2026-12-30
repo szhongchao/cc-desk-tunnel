@@ -2644,6 +2644,12 @@ export function App({
       connected={connected}
       busy={busy}
       continueHere={continueHere}
+      // [custom] 远程 ccdt 打开：终端开着时，服务端把它转到会话所在的电脑，不中断
+      more={
+        host.terminalClient && selected
+          ? [remoteCcdt.item(selected, !connected || busy)]
+          : undefined
+      }
     />
   );
   const queuePanel = selected && queue && queue.items.length > 0 && (

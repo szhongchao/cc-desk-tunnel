@@ -186,6 +186,28 @@ test('the SDK chip opens ccdt here or on the session’s computer, and a request
   await item('用 ccdt 打开').click();
   await expect.poll(async () => (await calls(page)).at(-1)).toEqual(['here', remote.id, null]);
 
+  // With a terminal open on it, the CLI chip has it too, beside going on in the app.
+  const run = {
+    id: randomUUID(),
+    status: 'running',
+    connectionId: randomUUID(),
+    surface: 'terminal',
+    activity: 'working',
+    holder: here.name,
+  };
+  const updated = (activeRun: typeof run | null) =>
+    socket.send(JSON.stringify({ type: 'session.updated', session: { ...remote, activeRun } }));
+  updated(run);
+  await expect(chip).toHaveText('CLI');
+  await chip.click();
+  await expect(page.getByRole('menuitem')).toHaveCount(2);
+  await expect(item('接着聊')).toBeEnabled();
+  await page.screenshot({ path: resolve(folder, '03-CLI菜单.png') });
+  await item('远程 ccdt 打开').click();
+  await expect.poll(async () => (await calls(page)).at(-1)).toEqual(['open', there.id, remote.id]);
+  updated(null);
+  await expect(chip).toHaveText('SDK');
+
   // The session menu has it for another computer's session, while that computer is connected.
   await row.click({ button: 'right' });
   await expect(item('远程 ccdt 打开')).toBeEnabled();

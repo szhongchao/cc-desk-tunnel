@@ -3,7 +3,7 @@ import { AppWindow, Terminal } from 'lucide-react';
 import type { Session } from '@cc-desk-tunnel/protocol';
 import { useT } from './i18n.ts';
 import { terminalState } from './RunStatus.tsx';
-import { Menu, Modal, type MenuPosition } from './ui.tsx';
+import { Menu, Modal, type MenuItem, type MenuPosition } from './ui.tsx';
 
 export default function TerminalControl({
   run,
@@ -11,12 +11,15 @@ export default function TerminalControl({
   connected,
   busy,
   continueHere,
+  more = [],
 }: {
   run: NonNullable<Session['activeRun']>;
   chip: boolean;
   connected: boolean;
   busy: boolean;
   continueHere: () => void;
+  // [custom] 远程 ccdt 打开：“CLI”菜单里追加的项
+  more?: MenuItem[];
 }) {
   const t = useT();
   const [popup, setPopup] = useState<MenuPosition | 'confirm' | null>(null);
@@ -80,6 +83,7 @@ export default function TerminalControl({
               disabled,
               run: () => setPopup('confirm'),
             },
+            ...more, // [custom]
           ]}
         />
       )}
