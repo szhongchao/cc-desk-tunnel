@@ -309,6 +309,8 @@ declare global {
         sessionId: string;
         projectPath?: string;
       }) => Promise<{ status: 'opened' | 'missing' } | { status: 'outdated'; installed: string }>;
+      // [custom] The same on the computer the session is on, asked for from here (CustomRemoteCcdt.tsx).
+      remoteCcdt?: import('./CustomRemoteCcdt.tsx').RemoteCcdt;
       onServiceUpgrade: (
         callback: (update: import('@cc-desk-tunnel/protocol').ServiceUpdate) => void,
       ) => () => void;

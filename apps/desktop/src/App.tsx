@@ -139,6 +139,7 @@ import TitleBar from './TitleBar.tsx';
 import type { BarMenu } from './TitleBar.tsx';
 import IdleReminder from './IdleReminder.tsx';
 import { setUpNewSession } from './CustomNewSession.ts'; // [custom] 新会话默认 Opus 5.6、中等推理强度
+import { SdkChip, useRemoteCcdt } from './CustomRemoteCcdt.tsx'; // [custom] 远程 ccdt 打开
 // [custom] 未开 ccdt 终端时发送前确认；延迟发送
 import { useDesktopRunConfirm } from './CustomDesktopRunConfirm.tsx';
 import {
@@ -1417,6 +1418,21 @@ export function App({
         setCcdtNeeded(opened.status === 'outdated' ? { installed: opened.installed } : {});
     });
   }
+  // [custom] 远程 ccdt 打开（CustomRemoteCcdt.tsx）
+  const remoteCcdt = useRemoteCcdt({
+    client,
+    connected,
+    onThis,
+    openHere: (session) =>
+      window.desktop!.openInCcdt({
+        url: form.url,
+        fingerprint: form.fingerprint,
+        token: form.token,
+        sessionId: session.id,
+        projectPath: session.projectPath,
+      }),
+    setError,
+  });
   // `quota`: asked for on the account page, which reads the plan quota anew.
   async function refreshStatus(
     sessionId = selected?.id ?? sessions[0]?.id,
@@ -2007,6 +2023,15 @@ export function App({
                 void openInCcdt(session);
               },
             },
+            // [custom] 远程 ccdt 打开
+            ...(onThis(session)
+              ? []
+              : [
+                  remoteCcdt.item(
+                    session,
+                    !idle || (!!session.activeRun && session.activeRun.surface !== 'terminal'),
+                  ),
+                ]),
           ]
         : []),
       ...(nativeMode
@@ -3330,7 +3355,24 @@ export function App({
                 queueKey={prefs.shortcuts.enabled ? keyFor(prefs, 'queueSend') : ''}
                 enterQueues={prefs.enterQueues}
                 enqueue={(text) => void send(text, true)}
-                terminalControl={terminalInComposer && terminalControl}
+                terminalControl={
+                  (terminalInComposer && terminalControl) ||
+                  // [custom] “SDK”标识点开后可用 ccdt 打开，在这台或会话所在的电脑上
+                  (host.terminalClient && (
+                    <SdkChip
+                      items={[
+                        {
+                          label: t('session:action.ccdt'),
+                          icon: <SquareTerminal />,
+                          detail: t('custom:remoteCcdt.local'),
+                          disabled: !connected || busy || !!selected.activeRun,
+                          run: () => void openInCcdt(selected),
+                        },
+                        remoteCcdt.item(selected, !connected || busy || !!selected.activeRun),
+                      ]}
+                    />
+                  ))
+                }
                 queuePanel={queuePanel}
                 pending={pending.length > 0}
                 takeBack={inputDisabled || !ownsRun ? undefined : takeBack}

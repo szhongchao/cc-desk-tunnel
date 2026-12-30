@@ -1267,6 +1267,20 @@ export type Resources = {
       failed: '无法读取剪贴板';
       empty: '剪贴板里没有文本';
     };
+    remoteCcdt: {
+      action: '远程 ccdt 打开';
+      local: '在这台电脑上打开终端';
+      detail: '在“{{name}}”上打开终端';
+      opening: '正在“{{name}}”上打开…';
+      here: '会话就在这台电脑上';
+      service: '会话在服务端，没有桌面可以打开终端';
+      offline: '“{{name}}”没有连接';
+      failed: '没能在“{{name}}”上打开 ccdt：{{error}}';
+      missing: '没能在“{{name}}”上打开 ccdt：那台电脑没有安装 ccdt。';
+      outdated: '没能在“{{name}}”上打开 ccdt：那台电脑上的 ccdt 是 {{installed}}，与它的客户端版本不同，请先更新。';
+      noAnswer: '那台电脑的桌面客户端没有响应。请确认它开着、连着同一个服务端，并且已更新到带“远程 ccdt 打开”的版本。';
+      noResult: '那台电脑收到了请求，但一直没有回报结果，请到那台电脑上看一下。';
+    };
   };
   desktop: {
     dialog: {
@@ -6541,6 +6555,18 @@ export type Messages = {
   'custom:paste.hint': Record<string, never>;
   'custom:paste.failed': Record<string, never>;
   'custom:paste.empty': Record<string, never>;
+  'custom:remoteCcdt.action': Record<string, never>;
+  'custom:remoteCcdt.local': Record<string, never>;
+  'custom:remoteCcdt.detail': { name: Value };
+  'custom:remoteCcdt.opening': { name: Value };
+  'custom:remoteCcdt.here': Record<string, never>;
+  'custom:remoteCcdt.service': Record<string, never>;
+  'custom:remoteCcdt.offline': { name: Value };
+  'custom:remoteCcdt.failed': { name: Value; error: Value };
+  'custom:remoteCcdt.missing': { name: Value };
+  'custom:remoteCcdt.outdated': { name: Value; installed: Value };
+  'custom:remoteCcdt.noAnswer': Record<string, never>;
+  'custom:remoteCcdt.noResult': Record<string, never>;
   'desktop:dialog.addProject': Record<string, never>;
   'desktop:dialog.addFiles': Record<string, never>;
   'desktop:dialog.export': Record<string, never>;

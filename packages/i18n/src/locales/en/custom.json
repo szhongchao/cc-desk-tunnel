@@ -95,5 +95,19 @@
     "hint": "Put what is on the clipboard in the message box",
     "failed": "Cannot read the clipboard",
     "empty": "No text on the clipboard"
+  },
+  "remoteCcdt": {
+    "action": "Open in remote ccdt",
+    "local": "Opens a terminal on this computer",
+    "detail": "Opens a terminal on “{{name}}”",
+    "opening": "Opening on “{{name}}”…",
+    "here": "The session is on this computer",
+    "service": "The session is on the service, which has no desktop to open a terminal on",
+    "offline": "“{{name}}” is not connected",
+    "failed": "Couldn’t open ccdt on “{{name}}”: {{error}}",
+    "missing": "Couldn’t open ccdt on “{{name}}”: ccdt is not installed there.",
+    "outdated": "Couldn’t open ccdt on “{{name}}”: its ccdt is {{installed}}, not the version of its client. Update it first.",
+    "noAnswer": "The desktop client of that computer did not respond. Make sure that it is open, connected to the same service, and updated to a version with “Open in remote ccdt”.",
+    "noResult": "That computer took the request but never said how it went; have a look there."
   }
 }

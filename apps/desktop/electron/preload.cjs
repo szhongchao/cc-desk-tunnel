@@ -184,6 +184,17 @@ contextBridge.exposeInMainWorld('desktop', {
   },
   upgradeService: (config) => invoke('service:upgrade', config),
   openInCcdt: (request) => invoke('ccdt:open', request),
+  // [custom] 远程 ccdt 打开
+  remoteCcdt: {
+    open: (deviceId, sessionId) => invoke('custom-remote-ccdt:open', deviceId, sessionId),
+    take: (id) => invoke('custom-remote-ccdt:take', id),
+    answer: (id, result) => invoke('custom-remote-ccdt:answer', id, result),
+    onRequest: (callback) => {
+      const listener = (_event, request) => callback(request);
+      ipcRenderer.on('custom-remote-ccdt:request', listener);
+      return () => ipcRenderer.removeListener('custom-remote-ccdt:request', listener);
+    },
+  },
   onServiceUpgrade: (callback) => {
     const listener = (_event, update) => callback(update);
     ipcRenderer.on('service:upgrade-progress', listener);

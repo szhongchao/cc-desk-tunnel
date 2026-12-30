@@ -63,6 +63,7 @@ async function closeBgManager() {
 }
 const connections = require('./connections.cjs');
 const customProxy = require('./custom-proxy.cjs'); // [custom] 连接服务端的代理设置
+const { registerRemoteCcdt } = require('./custom-remote-ccdt.cjs'); // [custom] 远程 ccdt 打开
 // See file-links.cjs: the address that pictures on this computer reach the page by.
 protocol.registerSchemesAsPrivileged([
   { scheme: 'local-image', privileges: { standard: true, secure: true } },
@@ -932,6 +933,14 @@ const ownCcdt = () =>
 handle('ccdt:open', async (_event, request) => {
   const { openSession } = await import(pathToFileURL(path.join(__dirname, 'ccdt.mjs')).href);
   return openSession(request, { version: app.getVersion(), own: ownCcdt() });
+});
+// [custom] 远程 ccdt 打开（custom-remote-ccdt.cjs）：经文件面板的 SFTP 请会话所在电脑的客户端打开终端
+registerRemoteCcdt({
+  handle,
+  panel,
+  send: (...args) => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(...args);
+  },
 });
 // The service token is kept only when the user asks, encrypted for the current account of the system (DPAPI on
 // Windows, the login keychain on macOS) with the key of the profile all processes share. The address is kept from
