@@ -407,6 +407,8 @@ handle('clipboard:write', (_event, text) => {
   if (typeof text !== 'string') throw new Error('Expected clipboard text');
   return clipboard.writeText(text);
 });
+// [custom] 输入框的粘贴按钮（CustomPaste.tsx）：同右键菜单的“粘贴”，贴进当前焦点处，剪贴板内容不交给页面读取
+handle('custom:paste', (event) => event.sender.paste());
 // Files of this computer copied in the panel: on the system clipboard as files, which a folder window, a chat program
 // or the message box pastes.
 handle('clipboard:files', async (_event, paths, options) => {

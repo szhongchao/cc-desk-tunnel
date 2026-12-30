@@ -89,5 +89,11 @@
   },
   "newSession": {
     "failed": "The session was created, but could not be set to Opus 5.6 at medium effort: {{error}}"
+  },
+  "paste": {
+    "button": "Paste",
+    "hint": "Put what is on the clipboard in the message box",
+    "failed": "Cannot read the clipboard",
+    "empty": "No text on the clipboard"
   }
 }

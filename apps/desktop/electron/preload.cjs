@@ -66,6 +66,7 @@ contextBridge.exposeInMainWorld('desktop', {
     },
   },
   copyText: (text) => invoke('clipboard:write', text),
+  pasteClipboard: () => invoke('custom:paste'), // [custom] 输入框的粘贴按钮
   openExternal: (url) => invoke('external:open', url),
   openWeb: (url) => invoke('web:open', url),
   openLink: (url) => invoke('link:open', url),

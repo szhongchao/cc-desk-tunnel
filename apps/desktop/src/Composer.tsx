@@ -34,6 +34,7 @@ import ComposerControls from './ComposerControls.tsx';
 import TaskChecklist from './TaskChecklist.tsx';
 import MessageInput, { messageLimit } from './MessageInput.tsx';
 import type { MessageInputHandle } from './MessageInput.tsx';
+import CustomPaste from './CustomPaste.tsx'; // [custom] 输入框为空时的粘贴按钮
 import PermissionMenu from './PermissionMenu.tsx';
 import { comboOf, show } from './shortcuts.ts';
 import { IconButton } from './ui.tsx';
@@ -535,6 +536,19 @@ export default function Composer({
             }
           }}
         />
+        {/* [custom] 输入框为空时的粘贴按钮 */}
+        {!draft.trim() && (
+          <CustomPaste
+            key={session.id}
+            disabled={inputDisabled}
+            focus={() => shown.current === session.id && input.current?.focus()}
+            insert={(pasted) => {
+              const text = (drafts.get(session.id) + pasted).slice(0, messageLimit);
+              setDraft(text);
+              if (shown.current === session.id) setSlashOpen(native && slashDraft.test(text));
+            }}
+          />
+        )}
         <div className="composer-toolbar" ref={toolbar}>
           {window.desktop && (
             <IconButton

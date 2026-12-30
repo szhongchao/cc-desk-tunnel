@@ -108,6 +108,16 @@ git rebase --onto v<新版本> v<旧版本> custom/main       # 或逐个 cherry
 - 定时任务自己指定的模型和强度优先；ccdt 新建的会话、分叉的会话不受影响
 - 测试：`apps/desktop/test-main/custom-new-session.test.mjs`、`apps/desktop/test/custom-new-session.spec.ts`
 
+## 输入框的粘贴按钮
+
+输入框没有文字时，右上角显示“粘贴”按钮，点一下把剪贴板里的内容放入输入框（不发送）；有文字后按钮消失。
+
+- 新增文件：`apps/desktop/src/CustomPaste.tsx`、`CustomPaste.css`
+- 挂接点：`Composer.tsx` 一个 import、`composer-toolbar` 前渲染一处；`electron/main.cjs` 的 `custom:paste`，`preload.cjs`、`desktop.d.ts` 的 `pasteClipboard`
+- 桌面客户端由主进程对当前焦点执行粘贴，效果同 Ctrl+V（剪贴板里是截图或文件时，也作为附件放入），页面不读取剪贴板
+- 浏览器入口用 `navigator.clipboard.readText()`，只取文本，浏览器可能先询问权限；非 HTTPS 页面没有这个接口，不显示按钮
+- 测试：`apps/desktop/test/custom-paste.spec.ts`
+
 ## 定制功能的文案
 
 - 新增文件：`packages/i18n/src/locales/{zh-CN,en}/custom.json`

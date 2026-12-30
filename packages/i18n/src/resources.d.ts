@@ -1261,6 +1261,12 @@ export type Resources = {
     newSession: {
       failed: '会话已创建，但没能设为 Opus 5.6、中等推理强度：{{error}}';
     };
+    paste: {
+      button: '粘贴';
+      hint: '把剪贴板里的内容放入输入框';
+      failed: '无法读取剪贴板';
+      empty: '剪贴板里没有文本';
+    };
   };
   desktop: {
     dialog: {
@@ -6531,6 +6537,10 @@ export type Messages = {
   'custom:proxy.loginRefused': { proxy: Value };
   'custom:proxy.via': { proxy: Value };
   'custom:newSession.failed': { error: Value };
+  'custom:paste.button': Record<string, never>;
+  'custom:paste.hint': Record<string, never>;
+  'custom:paste.failed': Record<string, never>;
+  'custom:paste.empty': Record<string, never>;
   'desktop:dialog.addProject': Record<string, never>;
   'desktop:dialog.addFiles': Record<string, never>;
   'desktop:dialog.export': Record<string, never>;

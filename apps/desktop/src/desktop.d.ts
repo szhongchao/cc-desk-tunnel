@@ -101,6 +101,8 @@ declare global {
         ) => () => void;
       };
       copyText: (text: string) => Promise<void>;
+      // [custom] Pastes into the focused input, as the context menu does (CustomPaste.tsx).
+      pasteClipboard: () => Promise<void>;
       openExternal: (url: string) => Promise<void>;
       openWeb: (url: string) => Promise<void>;
       // A web address a reply links to, in the user's browser.
