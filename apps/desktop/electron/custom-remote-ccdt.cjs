@@ -10,6 +10,7 @@ const fs = require('node:fs/promises');
 const { homedir, tmpdir } = require('node:os');
 const path = require('node:path');
 const { failure } = require('./failure.cjs');
+const { createPhoneCcdt } = require('./custom-phone-ccdt.cjs');
 
 const FOLDER = ['.cc-desk-tunnel-custom', 'remote-ccdt'];
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -169,14 +170,23 @@ function watchRequests(heard, { home = homedir(), waits = WAITS } = {}) {
   };
 }
 
-// `panel` gives the file panel's operations over the window's connection; `send` tells the main window.
+// `panel` gives the file panel's operations over the window's connection; `send` tells the main window. Returns what
+// answers a phone (custom-phone-ccdt.cjs), whose requests the window takes and answers as another computer's.
 function registerRemoteCcdt({ handle, panel, send }) {
-  const watcher = watchRequests((request) => send('custom-remote-ccdt:request', request));
+  const ask = (request) => send('custom-remote-ccdt:request', request);
+  const watcher = watchRequests(ask);
+  const phone = createPhoneCcdt(ask);
   handle('custom-remote-ccdt:open', async (_event, device, sessionId) =>
     askRemote(await panel(), String(device), String(sessionId)),
   );
-  handle('custom-remote-ccdt:take', (_event, id) => watcher.take(String(id)));
-  handle('custom-remote-ccdt:answer', (_event, id, result) => watcher.answer(String(id), result));
+  handle(
+    'custom-remote-ccdt:take',
+    (_event, id) => phone.take(String(id)) ?? watcher.take(String(id)),
+  );
+  handle('custom-remote-ccdt:answer', async (_event, id, result) => {
+    if (!phone.answer(String(id), answerOf(result))) await watcher.answer(String(id), result);
+  });
+  return phone;
 }
 
 module.exports = { FOLDER, askRemote, registerRemoteCcdt, watchRequests };

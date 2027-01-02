@@ -130,6 +130,11 @@ git rebase --onto v<新版本> v<旧版本> custom/main       # 或逐个 cherry
   - `TerminalControl.tsx`：可选属性 `more`，追加到“CLI”菜单
 - 做法：经文件面板的 SFTP 在对方用户目录的 `.cc-desk-tunnel-custom/remote-ccdt` 里写请求文件，只含会话 ID，不含凭据；对方客户端每秒看一次该目录，由连着这个会话所在服务端的那个以独占创建 `.taken` 文件的方式领取（Windows 上两个进程同时改名可能都成功），用自己的登录信息走原有的 `ccdt:open`，再写回结果
 - 10 秒没有客户端领取就撤回请求并提示；没能撤回的请求，对方 30 秒后不再打开；领取后最多等到 150 秒
+- 手机（微信小程序，另一个仓库）也能请电脑打开：浏览器入口没有文件通道，所以借服务端会原样转给那台电脑的 `bg.log`，名字为 `ccdt-<去掉横线的会话 ID>`，`tail` 1 是打开、2 是接着等，“日志”内容是结果的 JSON。服务端和协议没改；没更新的客户端会答“没有这个后台服务”，小程序据此提示更新
+  - 新增文件：`apps/desktop/electron/custom-phone-ccdt.cjs`，由 `custom-remote-ccdt.cjs` 创建，领取和回报与电脑之间的请求共用
+  - 挂接点：`electron/main.cjs` 的 `ensureBgManager` 里一行 `phoneCcdt.attach(bgManager)`，替换该实例的 `handleRequest`
+  - 依赖上游的：`web-commands.ts` 允许浏览器发 `bg.log`；`server.ts` 转发前不检查名字是否存在；`BgServiceManager.handleRequest` 的参数和返回值
+  - 测试：`apps/desktop/test-main/custom-phone-ccdt.test.mjs`
 - 依赖上游的：`files.mjs` 的 `home / mkdir / list / read / rename / remove / transfer`，`ccdt.mjs` 的 `openSession` 返回值
 - 测试：`apps/desktop/test-main/custom-remote-ccdt.test.mjs`、`apps/desktop/test/custom-remote-ccdt.spec.ts`
 

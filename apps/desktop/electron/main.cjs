@@ -832,6 +832,7 @@ handle('proxy:connect', async (event, config) => {
       bgManager.onUnexpectedExit((info) => {
         if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('bg:failed', info);
       });
+      phoneCcdt.attach(bgManager); // [custom] 远程 ccdt 打开：手机的请求经它转来
       void bgManager.init().catch((error) => {
         log(`Background service initialization failed: ${error.message}`);
       });
@@ -935,7 +936,7 @@ handle('ccdt:open', async (_event, request) => {
   return openSession(request, { version: app.getVersion(), own: ownCcdt() });
 });
 // [custom] 远程 ccdt 打开（custom-remote-ccdt.cjs）：经文件面板的 SFTP 请会话所在电脑的客户端打开终端
-registerRemoteCcdt({
+const phoneCcdt = registerRemoteCcdt({
   handle,
   panel,
   send: (...args) => {
